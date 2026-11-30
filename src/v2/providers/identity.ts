@@ -339,6 +339,7 @@ export function beforeOperation(
       ...baseOptsEndpoint?.labels,
       ...specificOptsEndpoint?.labels,
     },
+    ...options.mergeVpc(baseOptsEndpoint, specificOptsEndpoint),
     blockingTrigger: {
       eventType: legacyEventType,
       options: {
@@ -598,6 +599,7 @@ function makeAuthTrigger(
       ...baseOptsEndpoint?.labels,
       ...specificOptsEndpoint?.labels,
     },
+    ...options.mergeVpc(baseOptsEndpoint, specificOptsEndpoint),
     eventTrigger: {
       eventType,
       eventFilters: {},

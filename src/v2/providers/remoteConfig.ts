@@ -23,7 +23,7 @@
 import { withInit } from "../../common/onInit";
 import { initV2Endpoint, ManifestEndpoint } from "../../runtime/manifest";
 import { CloudEvent, CloudFunction } from "../core";
-import { EventHandlerOptions, getGlobalOptions, optionsToEndpoint } from "../options";
+import { EventHandlerOptions, getGlobalOptions, optionsToEndpoint, mergeVpc } from "../options";
 import { wrapTraceContext } from "../trace";
 import { V1Compat, addV1Compat } from "../compat";
 
@@ -188,6 +188,7 @@ export function onConfigUpdated(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...mergeVpc(baseOpts, specificOpts),
     eventTrigger: {
       eventType,
       eventFilters: {},

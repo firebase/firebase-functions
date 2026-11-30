@@ -29,6 +29,23 @@ describe("onMessagePublished", () => {
     delete process.env.GCLOUD_PROJECT;
   });
 
+  it("should keep the global vpcConnector when the function sets only egress", () => {
+    options.setGlobalOptions({ vpcConnector: "my-connector" });
+    try {
+      const result = pubsub.onMessagePublished(
+        { topic: "topic", vpcConnectorEgressSettings: "ALL_TRAFFIC" },
+        () => 42
+      );
+
+      expect(result.__endpoint.vpc).to.deep.equal({
+        connector: "my-connector",
+        egressSettings: "ALL_TRAFFIC",
+      });
+    } finally {
+      options.setGlobalOptions({});
+    }
+  });
+
   it("should return a minimal trigger/endpoint with appropriate values", () => {
     const result = pubsub.onMessagePublished("topic", () => 42);
 

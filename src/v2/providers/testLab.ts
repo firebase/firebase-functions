@@ -23,7 +23,7 @@
 import { withInit } from "../../common/onInit";
 import { initV2Endpoint, ManifestEndpoint } from "../../runtime/manifest";
 import { CloudEvent, CloudFunction } from "../core";
-import { EventHandlerOptions, getGlobalOptions, optionsToEndpoint } from "../options";
+import { EventHandlerOptions, getGlobalOptions, optionsToEndpoint, mergeVpc } from "../options";
 import { wrapTraceContext } from "../trace";
 
 /** @internal */
@@ -204,6 +204,7 @@ export function onTestMatrixCompleted(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...mergeVpc(baseOpts, specificOpts),
     eventTrigger: {
       eventType,
       eventFilters: {},

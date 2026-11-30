@@ -104,6 +104,7 @@ export function onGraphRequest(opts: GraphqlServerOptions): HttpsFunction {
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...options.mergeVpc(baseOpts, specificOpts),
     dataConnectGraphqlTrigger: {},
   };
   convertIfPresent(

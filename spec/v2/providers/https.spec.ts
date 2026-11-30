@@ -113,6 +113,19 @@ describe("onRequest", () => {
     delete process.env.GCLOUD_PROJECT;
   });
 
+  it("should keep the global vpcConnector when the function sets only egress", () => {
+    options.setGlobalOptions({ vpcConnector: "my-connector" });
+
+    const result = https.onRequest({ vpcEgress: "ALL_TRAFFIC" }, (req, res) => {
+      res.send(200);
+    });
+
+    expect(result.__endpoint.vpc).to.deep.equal({
+      connector: "my-connector",
+      egressSettings: "ALL_TRAFFIC",
+    });
+  });
+
   it("should return a minimal trigger/endpoint with appropriate values", () => {
     const result = https.onRequest((req, res) => {
       res.send(200);

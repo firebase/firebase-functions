@@ -25,6 +25,7 @@ import { defineInt, defineJsonSecret, defineSecret } from "../../src/params";
 import {
   assertTimeoutSecondsValid,
   GlobalOptions,
+  mergeVpc,
   optionsToEndpoint,
   optionsToTriggerAnnotations,
   RESET_VALUE,
@@ -270,5 +271,85 @@ describe("optionsToTriggerAnnotations timeout validation", () => {
       optionsToTriggerAnnotations({ timeoutSeconds: 1800 }, "scheduledOrTask")
     ).to.not.throw();
     expect(() => optionsToTriggerAnnotations({ timeoutSeconds: 7 }, "identity")).to.not.throw();
+  });
+});
+
+describe("mergeVpc", () => {
+  it("should leave vpc out when neither options set it", () => {
+    expect(mergeVpc({}, {})).to.deep.equal({});
+  });
+
+  it("should use the global vpc when the function sets none", () => {
+    expect(mergeVpc({ vpc: { connector: "global" } }, {})).to.deep.equal({
+      vpc: { connector: "global" },
+    });
+  });
+
+  it("should use the function's vpc when there is no global vpc", () => {
+    expect(mergeVpc({}, { vpc: { connector: "fn", egressSettings: "ALL_TRAFFIC" } })).to.deep.equal(
+      { vpc: { connector: "fn", egressSettings: "ALL_TRAFFIC" } }
+    );
+  });
+
+  it("should keep the global connector when the function sets only egress", () => {
+    expect(
+      mergeVpc({ vpc: { connector: "global" } }, { vpc: { egressSettings: "ALL_TRAFFIC" } })
+    ).to.deep.equal({ vpc: { connector: "global", egressSettings: "ALL_TRAFFIC" } });
+  });
+
+  it("should keep the global network interfaces when the function sets only egress", () => {
+    const networkInterfaces = [{ network: "net" }];
+    expect(
+      mergeVpc({ vpc: { networkInterfaces } }, { vpc: { egressSettings: "ALL_TRAFFIC" } })
+    ).to.deep.equal({ vpc: { networkInterfaces, egressSettings: "ALL_TRAFFIC" } });
+  });
+
+  it("should keep the global egress when the function sets only a connector", () => {
+    expect(
+      mergeVpc(
+        { vpc: { connector: "global", egressSettings: "PRIVATE_RANGES_ONLY" } },
+        { vpc: { connector: "fn" } }
+      )
+    ).to.deep.equal({ vpc: { connector: "fn", egressSettings: "PRIVATE_RANGES_ONLY" } });
+  });
+
+  it("should replace the global network when the function sets a different kind", () => {
+    const networkInterfaces = [{ subnetwork: "subnet" }];
+    expect(
+      mergeVpc({ vpc: { connector: "global" } }, { vpc: { networkInterfaces } })
+    ).to.deep.equal({ vpc: { networkInterfaces } });
+    expect(mergeVpc({ vpc: { networkInterfaces } }, { vpc: { connector: "fn" } })).to.deep.equal({
+      vpc: { connector: "fn" },
+    });
+  });
+
+  it("should use the function's egress over the global one", () => {
+    expect(
+      mergeVpc(
+        { vpc: { connector: "global", egressSettings: "PRIVATE_RANGES_ONLY" } },
+        { vpc: { egressSettings: "ALL_TRAFFIC" } }
+      )
+    ).to.deep.equal({ vpc: { connector: "global", egressSettings: "ALL_TRAFFIC" } });
+  });
+
+  it("should keep the global connector when the function resets only egress", () => {
+    expect(
+      mergeVpc(
+        { vpc: { connector: "global", egressSettings: "ALL_TRAFFIC" } },
+        { vpc: { egressSettings: RESET_VALUE } }
+      )
+    ).to.deep.equal({ vpc: { connector: "global", egressSettings: RESET_VALUE } });
+  });
+
+  it("should reset vpc when the function resets it", () => {
+    expect(mergeVpc({ vpc: { connector: "global" } }, { vpc: RESET_VALUE })).to.deep.equal({
+      vpc: RESET_VALUE,
+    });
+  });
+
+  it("should use the function's vpc when the global vpc is reset", () => {
+    expect(mergeVpc({ vpc: RESET_VALUE }, { vpc: { connector: "fn" } })).to.deep.equal({
+      vpc: { connector: "fn" },
+    });
   });
 });
