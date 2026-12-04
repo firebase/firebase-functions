@@ -27,7 +27,7 @@ import { normalizePath } from "../../common/utilities/path";
 import { PathPattern } from "../../common/utilities/path-pattern";
 import { initV2Endpoint, ManifestEndpoint } from "../../runtime/manifest";
 import { Change, CloudEvent, CloudFunction } from "../core";
-import { EventHandlerOptions, getGlobalOptions, optionsToEndpoint } from "../options";
+import { EventHandlerOptions, getGlobalOptions, optionsToEndpoint, mergeVpc } from "../options";
 import { addV1Compat, V1Compat } from "../compat";
 import {
   createBeforeSnapshotFromJson,
@@ -923,6 +923,7 @@ export function makeEndpoint(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...mergeVpc(baseOpts, specificOpts),
     eventTrigger: {
       eventType,
       eventFilters,

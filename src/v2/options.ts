@@ -600,6 +600,44 @@ export function optionsToEndpoint(
 }
 
 /**
+ * The `vpc` of an endpoint built from the global options (`base`) and a
+ * function's options (`specific`). A function that sets a connector or network
+ * interfaces replaces the global network, and a function that sets an egress
+ * setting replaces the global one, so a function can set either without
+ * dropping the other. A function whose `vpc` is a reset value opts out of VPC.
+ * @internal
+ */
+export function mergeVpc(
+  base: ManifestEndpoint | undefined,
+  specific: ManifestEndpoint | undefined
+): Pick<ManifestEndpoint, "vpc"> {
+  const baseVpc = base?.vpc;
+  const specificVpc = specific?.vpc;
+  if (specificVpc === undefined) {
+    return baseVpc === undefined ? {} : { vpc: baseVpc };
+  }
+  if (baseVpc === undefined || baseVpc instanceof ResetValue || specificVpc instanceof ResetValue) {
+    return { vpc: specificVpc };
+  }
+
+  const specificSetsNetwork =
+    specificVpc.connector !== undefined || specificVpc.networkInterfaces !== undefined;
+  const network = specificSetsNetwork ? specificVpc : baseVpc;
+  const vpc: Exclude<ManifestEndpoint["vpc"], ResetValue | undefined> = {};
+  if (network.connector !== undefined) {
+    vpc.connector = network.connector;
+  }
+  if (network.networkInterfaces !== undefined) {
+    vpc.networkInterfaces = network.networkInterfaces;
+  }
+  const egressSettings = specificVpc.egressSettings ?? baseVpc.egressSettings;
+  if (egressSettings !== undefined) {
+    vpc.egressSettings = egressSettings;
+  }
+  return { vpc };
+}
+
+/**
  * @hidden
  * @alpha
  */

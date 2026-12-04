@@ -26,6 +26,7 @@ import {
   EventHandlerOptions,
   getGlobalOptions,
   optionsToEndpoint,
+  mergeVpc,
   SupportedRegion,
 } from "../../options";
 import { normalizePath } from "../../../common/utilities/path";
@@ -288,6 +289,7 @@ function makeEndpoint(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...mergeVpc(baseOpts, specificOpts),
     eventTrigger: {
       eventType,
       eventFilters,

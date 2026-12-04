@@ -245,6 +245,7 @@ export function getEndpointAnnotation(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...options.mergeVpc(baseOpts, specificOpts),
     eventTrigger: {
       eventType,
       eventFilters: {
