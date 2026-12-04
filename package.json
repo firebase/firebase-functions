@@ -651,6 +651,9 @@
   "overrides": {
     "@as-integrations/express4": {
       "express": "$express"
+    },
+    "@firebase/api-documenter": {
+      "js-yaml": "4.3.2"
     }
   }
 }
