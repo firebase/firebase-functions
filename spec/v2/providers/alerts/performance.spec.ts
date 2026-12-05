@@ -4,6 +4,7 @@ import * as performance from "../../../../src/v2/providers/alerts/performance";
 import { FULL_OPTIONS } from "../fixtures";
 import { FULL_ENDPOINT, MINIMAL_V2_ENDPOINT } from "../../../fixtures";
 import { CloudEvent, onInit } from "../../../../src/v2/core";
+import { traceContext } from "../../../../src/common/trace";
 
 const APPID = "123456789";
 const myHandler = () => 42;
@@ -46,23 +47,63 @@ describe("performance", () => {
           retry: false,
         },
       });
+    });
 
-      it("calls init function", async () => {
-        const event: CloudEvent<string> = {
-          specversion: "1.0",
-          id: "id",
-          source: "source",
-          type: "type",
-          time: "now",
-          data: "data",
-        };
+    it("calls init function", async () => {
+      const event: CloudEvent<unknown> = {
+        specversion: "1.0",
+        id: "id",
+        source: "source",
+        type: "type",
+        time: "now",
+        data: { payload: {} },
+      };
 
-        let hello: string;
-        onInit(() => (hello = "world"));
-        expect(hello).to.be.undefined;
-        await performance.onThresholdAlertPublished(() => null)(event);
-        expect(hello).to.equal("world");
+      let hello: string;
+      onInit(async () => {
+        await Promise.resolve();
+        hello = "world";
       });
+      expect(hello).to.be.undefined;
+      await performance.onThresholdAlertPublished(() => expect(hello).to.equal("world"))(event);
+    });
+
+    it("returns the handler's result and propagates its errors", async () => {
+      const event: CloudEvent<unknown> = {
+        specversion: "1.0",
+        id: "id",
+        source: "source",
+        type: "type",
+        time: "now",
+        data: { payload: {} },
+      };
+
+      expect(await performance.onThresholdAlertPublished(() => "done")(event)).to.equal("done");
+
+      let error: Error | undefined;
+      try {
+        await performance.onThresholdAlertPublished(() => Promise.reject(new Error("boom")))(event);
+      } catch (err) {
+        error = err as Error;
+      }
+      expect(error?.message).to.equal("boom");
+    });
+
+    it("runs the handler inside the event's trace context", async () => {
+      const event = {
+        specversion: "1.0",
+        id: "id",
+        source: "source",
+        type: "type",
+        time: "now",
+        data: { payload: {} },
+        traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+      } as CloudEvent<unknown>;
+
+      const traceId = await performance.onThresholdAlertPublished(
+        () => traceContext.getStore()?.traceId
+      )(event);
+      expect(traceId).to.equal("0af7651916cd43dd8448eb211c80319c");
     });
 
     it("should create a function with appid in opts", () => {
