@@ -588,7 +588,7 @@
     "@apollo/server": "^5.2.0",
     "@as-integrations/express4": "^1.1.2",
     "@eslint/eslintrc": "^3.3.1",
-    "@firebase/api-documenter": "^0.2.0",
+    "@firebase/api-documenter": "^0.6.0",
     "@microsoft/api-documenter": "^7.13.45",
     "@microsoft/api-extractor": "^7.18.7",
     "@microsoft/api-extractor-model": "^7.29.0",
@@ -623,7 +623,7 @@
     "semver": "^7.3.5",
     "sinon": "^22.1.0",
     "ts-node": "^10.4.0",
-    "tsdown": "^0.15.11",
+    "tsdown": "^0.23.7",
     "typescript": "^5.9.3",
     "yaml": "^2.8.3",
     "yargs": "^15.3.1"
