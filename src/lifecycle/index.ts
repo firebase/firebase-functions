@@ -30,11 +30,12 @@ export interface CallAction {
   params?: Record<string, unknown>;
 }
 
-export type HttpAction = ({ function: string } | { url: string }) & {
+export interface HttpAction {
+  function: string;
   method?: "GET" | "POST" | "PUT" | "DELETE";
   headers?: Record<string, string>;
   body?: unknown;
-};
+}
 
 export type LifecycleAction =
   | { task: TaskAction; call?: never; http?: never }
