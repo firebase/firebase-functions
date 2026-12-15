@@ -575,7 +575,7 @@ describe("loadStack", () => {
       });
     });
 
-    it("captures http lifecycle hooks with function and url into ManifestStack.lifecycleHooks", async () => {
+    it("captures http lifecycle hooks with function into ManifestStack.lifecycleHooks", async () => {
       afterFirstDeploy({
         http: {
           function: "seedDatabase",
@@ -586,7 +586,7 @@ describe("loadStack", () => {
       });
       afterRedeploy({
         http: {
-          url: "https://example.com/webhook",
+          function: "refreshCache",
           method: "POST",
           headers: { "Content-Type": "application/json" },
         },
@@ -604,7 +604,7 @@ describe("loadStack", () => {
         },
         afterRedeploy: {
           http: {
-            url: "https://example.com/webhook",
+            function: "refreshCache",
             method: "POST",
             headers: { "Content-Type": "application/json" },
           },
