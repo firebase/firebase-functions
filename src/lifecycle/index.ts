@@ -25,11 +25,13 @@ export interface TaskAction {
   body?: Record<string, unknown>;
 }
 
+/** @alpha */
 export interface CallAction {
   function: string;
   params?: Record<string, unknown>;
 }
 
+/** @alpha */
 export interface HttpAction {
   function: string;
   method?: "GET" | "POST" | "PUT" | "DELETE";
