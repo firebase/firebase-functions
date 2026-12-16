@@ -432,6 +432,7 @@ export function onMessagePublished<T = any>(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...options.mergeVpc(baseOpts, specificOpts),
     eventTrigger: {
       eventType: "google.cloud.pubsub.topic.v1.messagePublished",
       eventFilters: { topic },

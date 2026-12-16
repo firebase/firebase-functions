@@ -315,6 +315,7 @@ export function beforeGenerateContent(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...options.mergeVpc(baseOpts, specificOpts),
     blockingTrigger: {
       eventType: beforeGenerateEventType,
     },
@@ -430,6 +431,7 @@ export function afterGenerateContent(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...options.mergeVpc(baseOpts, specificOpts),
     blockingTrigger: {
       eventType: afterGenerateEventType,
     },

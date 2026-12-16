@@ -279,6 +279,7 @@ export function onTaskDispatched<Args = any>(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...options.mergeVpc(baseOpts, specificOpts),
     taskQueueTrigger: initTaskQueueTrigger(options.getGlobalOptions(), opts),
   };
 

@@ -214,6 +214,7 @@ export function onCustomEventPublished<T = any>(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...options.mergeVpc(baseOpts, specificOpts),
     eventTrigger: {
       eventType: opts.eventType,
       eventFilters: {},

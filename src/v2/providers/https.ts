@@ -388,6 +388,7 @@ export function onRequest(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...options.mergeVpc(baseOpts, specificOpts),
     httpsTrigger: {},
   };
   convertIfPresent(endpoint.httpsTrigger, globalOpts, "invoker", "invoker", convertInvoker);
@@ -497,6 +498,7 @@ export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...options.mergeVpc(baseOpts, specificOpts),
     callableTrigger: {},
   };
 

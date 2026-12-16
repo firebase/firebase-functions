@@ -625,6 +625,7 @@ export function makeEndpoint(
       ...baseOpts?.labels,
       ...specificOpts?.labels,
     },
+    ...options.mergeVpc(baseOpts, specificOpts),
     eventTrigger: {
       eventType,
       eventFilters,

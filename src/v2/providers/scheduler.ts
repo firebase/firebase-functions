@@ -236,6 +236,7 @@ export function onSchedule(
       ...baseOptsEndpoint?.labels,
       ...specificOptsEndpoint?.labels,
     },
+    ...options.mergeVpc(baseOptsEndpoint, specificOptsEndpoint),
     scheduleTrigger: initV2ScheduleTrigger(separatedOpts.schedule, globalOpts, separatedOpts.opts),
   };
 
