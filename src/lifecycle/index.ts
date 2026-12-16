@@ -25,16 +25,19 @@ export interface TaskAction {
   body?: Record<string, unknown>;
 }
 
+/** @alpha */
 export interface CallAction {
   function: string;
   params?: Record<string, unknown>;
 }
 
-export type HttpAction = ({ function: string } | { url: string }) & {
+/** @alpha */
+export interface HttpAction {
+  function: string;
   method?: "GET" | "POST" | "PUT" | "DELETE";
   headers?: Record<string, string>;
   body?: unknown;
-};
+}
 
 export type LifecycleAction =
   | { task: TaskAction; call?: never; http?: never }
