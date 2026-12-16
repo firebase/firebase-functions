@@ -34,6 +34,26 @@ describe("lifecycle", () => {
         "Only one afterFirstDeploy lifecycle hook is allowed per codebase."
       );
     });
+
+    it("registers an http lifecycle action targeting a function", () => {
+      afterFirstDeploy({
+        http: {
+          function: "seedDatabase",
+          method: "POST",
+          headers: { "X-API-Key": "my-key" },
+          body: { force: true },
+        },
+      });
+
+      expect(declaredLifecycleHooks.afterFirstDeploy).to.deep.equal({
+        http: {
+          function: "seedDatabase",
+          method: "POST",
+          headers: { "X-API-Key": "my-key" },
+          body: { force: true },
+        },
+      });
+    });
   });
 
   describe("afterRedeploy", () => {
