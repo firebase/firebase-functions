@@ -32,6 +32,7 @@ import { wrapTraceContext } from "../trace";
 import { isDebugFeatureEnabled } from "../../common/debug";
 import { ResetValue } from "../../common/options";
 import {
+  type CallableContext,
   type CallableRequest,
   type CallableResponse,
   type FunctionsErrorCode,
@@ -397,6 +398,27 @@ export function onRequest(
   return handler as HttpsFunction;
 }
 
+const V1_CONTEXT_GETTER = Symbol("firebase.functions.v2.https.v1ContextGetter");
+
+interface V1ContextGetter {
+  (): CallableContext;
+  [V1_CONTEXT_GETTER]?: boolean;
+}
+
+/**
+ * Declares a callable method for clients to call using a Firebase SDK.
+ * @param opts - Options to set on this function.
+ * @param handler - A function that takes a {@link https.CallableRequest}.
+ * @returns A function that you can export and deploy.
+ */
+export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
+  opts: CallableOptions<T>,
+  handler: (
+    request: CallableRequest<T> & { context: CallableContext },
+    response?: CallableResponse<Stream>
+  ) => Return
+): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>, Stream>;
+
 /**
  * Declares a callable method for clients to call using a Firebase SDK.
  * @param opts - Options to set on this function.
@@ -414,16 +436,30 @@ export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
  * @returns A function that you can export and deploy.
  */
 export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
+  handler: (
+    request: CallableRequest<T> & { context: CallableContext },
+    response?: CallableResponse<Stream>
+  ) => Return
+): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>>;
+
+/**
+ * Declares a callable method for clients to call using a Firebase SDK.
+ * @param handler - A function that takes a {@link https.CallableRequest}.
+ * @returns A function that you can export and deploy.
+ */
+export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
   handler: (request: CallableRequest<T>, response?: CallableResponse<Stream>) => Return
 ): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>>;
 export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
-  optsOrHandler: CallableOptions<T> | ((request: CallableRequest<T>) => Return),
-  handler?: (request: CallableRequest<T>, response?: CallableResponse<Stream>) => Return
+  optsOrHandler:
+    | CallableOptions<T>
+    | ((request: any, response?: CallableResponse<Stream>) => Return),
+  handler?: (request: any, response?: CallableResponse<Stream>) => Return
 ): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>> {
   let opts: CallableOptions;
   if (arguments.length === 1) {
     opts = {};
-    handler = optsOrHandler as (request: CallableRequest<T>) => Return;
+    handler = optsOrHandler as (request: any, response?: CallableResponse<Stream>) => Return;
   } else {
     opts = optsOrHandler as CallableOptions;
   }
@@ -501,7 +537,40 @@ export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
   };
 
   // TODO: in the next major version, do auth/appcheck in these helper methods too.
-  func.run = withInit(handler);
+  func.run = withInit((request: CallableRequest<T>, response?: CallableResponse<Stream>) => {
+    if (request && typeof request === "object") {
+      const existing = Object.getOwnPropertyDescriptor(request, "context");
+      const isSdkGetter = Boolean(
+        (existing?.get as V1ContextGetter | undefined)?.[V1_CONTEXT_GETTER]
+      );
+      if (!existing || isSdkGetter) {
+        let target: CallableRequest<T>;
+        if (Object.isExtensible(request) && (!existing || existing.configurable)) {
+          target = request;
+        } else {
+          const descriptors = Object.getOwnPropertyDescriptors(request);
+          delete descriptors.context;
+          target = Object.create(Object.getPrototypeOf(request), descriptors);
+        }
+        let memoizedContext: CallableContext | undefined;
+        const getter: V1ContextGetter = () => {
+          if (!memoizedContext) {
+            const ctx: CallableContext = { rawRequest: target.rawRequest };
+            copyIfPresent(ctx, target, "auth", "app", "instanceIdToken");
+            memoizedContext = ctx;
+          }
+          return memoizedContext;
+        };
+        getter[V1_CONTEXT_GETTER] = true;
+        Object.defineProperty(target, "context", {
+          get: getter,
+          configurable: true,
+        });
+        return handler(target, response);
+      }
+    }
+    return handler(request, response);
+  });
   func.stream = () => {
     return {
       stream: {

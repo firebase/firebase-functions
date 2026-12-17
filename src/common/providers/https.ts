@@ -926,6 +926,10 @@ function wrapOnCallHandler<Req = any, Res = any, Stream = unknown>(
           data,
           acceptsStreaming,
         };
+        Object.defineProperty(arg, "context", {
+          get: () => context,
+          configurable: true,
+        });
 
         const responseProxy: CallableResponse<Stream> = {
           sendChunk(chunk: Stream): Promise<boolean> {
