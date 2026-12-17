@@ -21,6 +21,9 @@
 // SOFTWARE.
 import { expect } from "chai";
 import * as sinon from "sinon";
+import { App, deleteApp, initializeApp } from "firebase-admin/app";
+import { setApp } from "../../../src/common/app";
+import * as debug from "../../../src/common/debug";
 import * as identity from "../../../src/v2/providers/identity";
 import { MINIMAL_V2_ENDPOINT } from "../../fixtures";
 import { onInit } from "../../../src/v2/core";
@@ -300,6 +303,427 @@ describe("identity", () => {
           reason: "Needed for auth blocking functions",
         },
       ]);
+    });
+  });
+
+  describe("blocking functions v1-compatible getters", () => {
+    let app: App;
+
+    function makeBlockingRequest(payload: Record<string, unknown>): MockRequest {
+      const encoded = Buffer.from(JSON.stringify(payload), "utf-8").toString("base64url");
+      const req = new MockRequest(
+        {
+          data: {
+            jwt: `header.${encoded}.signature`,
+          },
+        },
+        {
+          "content-type": "application/json",
+        }
+      );
+      req.method = "POST";
+      return req;
+    }
+
+    before(() => {
+      app = initializeApp({ projectId: "blocking-compat-project" }, "identity-blocking-compat");
+      setApp(app);
+    });
+
+    after(async () => {
+      setApp(undefined);
+      await deleteApp(app);
+    });
+
+    beforeEach(() => {
+      process.env.GCLOUD_PROJECT = "blocking-compat-project";
+      sinon.stub(debug, "isDebugFeatureEnabled").withArgs("skipTokenVerification").returns(true);
+    });
+
+    afterEach(() => {
+      delete process.env.GCLOUD_PROJECT;
+      sinon.restore();
+    });
+
+    it("should provide v1-compatible user and context getters for beforeUserCreated", async () => {
+      let capturedEvent: any;
+      let destructuredUser: any;
+      let destructuredContext: any;
+
+      const fn = identity.beforeUserCreated((event) => {
+        capturedEvent = event;
+        const { user, context } = event;
+        destructuredUser = user;
+        destructuredContext = context;
+        return { displayName: `Created:${user.displayName}` };
+      });
+
+      const req = makeBlockingRequest({
+        aud: "https://us-central1-blocking-compat-project.cloudfunctions.net/fn",
+        exp: 3600,
+        iat: 1700000000,
+        iss: "https://securetoken.google.com/blocking-compat-project",
+        sub: "create-uid-1",
+        event_id: "create-event-id-1",
+        event_type: "beforeCreate",
+        ip_address: "203.0.113.10",
+        user_agent: "TestAgent-Create/1.0",
+        locale: "en-US",
+        sign_in_method: "password",
+        user_record: {
+          uid: "create-uid-1",
+          email: "create@example.com",
+          email_verified: false,
+          display_name: "Alice",
+          provider_data: [],
+        },
+      });
+
+      const res = await runHandler(fn, req as any);
+      expect(res.status).to.equal(200);
+      expect(JSON.parse(res.body)).to.deep.equal({
+        userRecord: {
+          displayName: "Created:Alice",
+          updateMask: "displayName",
+        },
+      });
+      expect(Object.keys(capturedEvent)).to.not.include("user");
+      expect(Object.keys(capturedEvent)).to.not.include("context");
+      expect(capturedEvent.user).to.equal(capturedEvent.data);
+      expect(capturedEvent.context).to.equal(capturedEvent.context);
+      expect("data" in destructuredContext).to.be.false;
+      expect(destructuredUser.uid).to.equal("create-uid-1");
+      expect(destructuredUser.email).to.equal("create@example.com");
+      expect(destructuredContext.eventId).to.equal("create-event-id-1");
+      expect(destructuredContext.ipAddress).to.equal("203.0.113.10");
+      expect(destructuredContext.userAgent).to.equal("TestAgent-Create/1.0");
+      expect(destructuredContext.locale).to.equal("en-US");
+      expect(destructuredContext.eventType).to.equal(
+        "providers/cloud.auth/eventTypes/user.beforeCreate:password"
+      );
+      expect(destructuredContext.resource).to.deep.equal({
+        service: "identitytoolkit.googleapis.com",
+        name: "projects/blocking-compat-project",
+      });
+    });
+
+    it("should support destructuring ({ user, context }) for beforeUserSignedIn with options", async () => {
+      const fn = identity.beforeUserSignedIn(opts, ({ user, context }) => {
+        return {
+          sessionClaims: {
+            uid: user.uid,
+            ip: context.ipAddress,
+            eventId: context.eventId,
+          },
+        };
+      });
+
+      const req = makeBlockingRequest({
+        aud: "https://us-west1-blocking-compat-project.cloudfunctions.net/fn",
+        exp: 3600,
+        iat: 1700000100,
+        iss: "https://securetoken.google.com/blocking-compat-project",
+        sub: "signin-uid-2",
+        event_id: "signin-event-id-2",
+        event_type: "beforeSignIn",
+        ip_address: "203.0.113.20",
+        user_agent: "TestAgent-SignIn/2.0",
+        sign_in_method: "google.com",
+        user_record: {
+          uid: "signin-uid-2",
+          email: "signin@example.com",
+          email_verified: true,
+          provider_data: [],
+        },
+      });
+
+      const res = await runHandler(fn, req as any);
+      expect(res.status).to.equal(200);
+      expect(JSON.parse(res.body)).to.deep.equal({
+        userRecord: {
+          sessionClaims: {
+            uid: "signin-uid-2",
+            ip: "203.0.113.20",
+            eventId: "signin-event-id-2",
+          },
+          updateMask: "sessionClaims",
+        },
+      });
+    });
+
+    it("should support destructuring ({ context }) for beforeEmailSent without defining user", async () => {
+      let capturedEvent: any;
+      let capturedContext: any;
+      const fn = identity.beforeEmailSent(({ context }) => {
+        capturedContext = context;
+        return { recaptchaActionOverride: "ALLOW" };
+      });
+      const fnWithOpts = identity.beforeEmailSent({ region: REGION }, (event) => {
+        capturedEvent = event;
+        return { recaptchaActionOverride: "BLOCK" };
+      });
+
+      const req = makeBlockingRequest({
+        aud: "https://us-west1-blocking-compat-project.cloudfunctions.net/fn",
+        exp: 3600,
+        iat: 1700000200,
+        iss: "https://securetoken.google.com/blocking-compat-project",
+        event_id: "email-event-id-3",
+        event_type: "beforeSendEmail",
+        ip_address: "203.0.113.30",
+        user_agent: "TestAgent-Email/3.0",
+        email_type: "PASSWORD_RESET",
+        email: "reset@example.com",
+      });
+
+      const res1 = await runHandler(fn, req as any);
+      expect(res1.status).to.equal(200);
+      expect(JSON.parse(res1.body)).to.deep.equal({ recaptchaActionOverride: "ALLOW" });
+      expect(capturedContext.eventId).to.equal("email-event-id-3");
+      expect(capturedContext.emailType).to.equal("PASSWORD_RESET");
+      expect(capturedContext.additionalUserInfo.email).to.equal("reset@example.com");
+      expect("data" in capturedContext).to.be.false;
+
+      const res2 = await runHandler(fnWithOpts, req as any);
+      expect(res2.status).to.equal(200);
+      expect(JSON.parse(res2.body)).to.deep.equal({ recaptchaActionOverride: "BLOCK" });
+      expect("user" in capturedEvent).to.be.false;
+      expect(capturedEvent.context.eventId).to.equal("email-event-id-3");
+    });
+
+    it("should support destructuring ({ context }) for beforeSmsSent without defining user", async () => {
+      let capturedEvent: any;
+      const fn = identity.beforeSmsSent({ region: REGION }, (event) => {
+        capturedEvent = event;
+        const { context } = event;
+        expect(context.smsType).to.equal("SIGN_IN_OR_SIGN_UP");
+        expect(context.additionalUserInfo?.phoneNumber).to.equal("+15550100000");
+        return { recaptchaActionOverride: "ALLOW" };
+      });
+
+      const req = makeBlockingRequest({
+        aud: "https://us-west1-blocking-compat-project.cloudfunctions.net/fn",
+        exp: 3600,
+        iat: 1700000300,
+        iss: "https://securetoken.google.com/blocking-compat-project",
+        event_id: "sms-event-id-4",
+        event_type: "beforeSendSms",
+        ip_address: "203.0.113.40",
+        user_agent: "TestAgent-Sms/4.0",
+        sms_type: "SIGN_IN_OR_SIGN_UP",
+        phone_number: "+15550100000",
+      });
+
+      const res = await runHandler(fn, req as any);
+      expect(res.status).to.equal(200);
+      expect(JSON.parse(res.body)).to.deep.equal({ recaptchaActionOverride: "ALLOW" });
+      expect("user" in capturedEvent).to.be.false;
+      expect(capturedEvent.context.ipAddress).to.equal("203.0.113.40");
+    });
+
+    it("should support v1-compatible getters through .run()", async () => {
+      const createFn: any = identity.beforeUserCreated(({ user, context }) => ({
+        displayName: `${user.uid}:${context.ipAddress}`,
+      }));
+      const createRes = await createFn.run(
+        Object.freeze({
+          eventId: "run-create-event",
+          eventType: "providers/cloud.auth/eventTypes/user.beforeCreate",
+          ipAddress: "198.51.100.1",
+          userAgent: "RunAgent/1.0",
+          timestamp: "2026-01-01T00:00:00Z",
+          resource: { service: "identitytoolkit.googleapis.com", name: "projects/p" },
+          params: {},
+          data: {
+            uid: "run-uid-1",
+            emailVerified: true,
+            disabled: false,
+            metadata: { creationTime: "", lastSignInTime: "" },
+            providerData: [],
+          },
+        })
+      );
+      expect(createRes).to.deep.equal({ displayName: "run-uid-1:198.51.100.1" });
+
+      const emailFn: any = identity.beforeEmailSent((event) => {
+        expect("user" in event).to.be.false;
+        expect("data" in event.context).to.be.false;
+        return {
+          recaptchaActionOverride: event.context.ipAddress === "198.51.100.2" ? "ALLOW" : "BLOCK",
+        };
+      });
+      const emailRes = await emailFn.run({
+        eventId: "run-email-event",
+        eventType: "providers/cloud.auth/eventTypes/user.beforeSendEmail",
+        ipAddress: "198.51.100.2",
+        userAgent: "RunAgent/2.0",
+        timestamp: "2026-01-01T00:00:00Z",
+        resource: { service: "identitytoolkit.googleapis.com", name: "projects/p" },
+        params: {},
+      });
+      expect(emailRes).to.deep.equal({ recaptchaActionOverride: "ALLOW" });
+    });
+
+    it("should handle beforeUserSignedIn.run(), beforeSmsSent.run(), and null/undefined inputs", async () => {
+      const signInFn: any = identity.beforeUserSignedIn(({ user, context }) => ({
+        sessionClaims: { uid: user.uid, ip: context.ipAddress },
+      }));
+      const signInRes = await signInFn.run({
+        eventId: "run-signin-event",
+        eventType: "providers/cloud.auth/eventTypes/user.beforeSignIn",
+        ipAddress: "198.51.100.3",
+        userAgent: "SignInAgent/1.0",
+        timestamp: "2026-01-01T00:00:00Z",
+        resource: { service: "identitytoolkit.googleapis.com", name: "projects/p" },
+        params: {},
+        data: {
+          uid: "run-signin-uid",
+          emailVerified: false,
+          disabled: false,
+          metadata: { creationTime: "", lastSignInTime: "" },
+          providerData: [],
+        },
+      });
+      expect(signInRes).to.deep.equal({
+        sessionClaims: { uid: "run-signin-uid", ip: "198.51.100.3" },
+      });
+
+      const smsFn: any = identity.beforeSmsSent((event) => {
+        expect("user" in event).to.be.false;
+        expect("data" in event.context).to.be.false;
+        return {
+          recaptchaActionOverride: event.context.ipAddress === "198.51.100.4" ? "ALLOW" : "BLOCK",
+        };
+      });
+      const smsRes = await smsFn.run({
+        eventId: "run-sms-event",
+        eventType: "providers/cloud.auth/eventTypes/user.beforeSendSms",
+        ipAddress: "198.51.100.4",
+        userAgent: "SmsAgent/1.0",
+        timestamp: "2026-01-01T00:00:00Z",
+        resource: { service: "identitytoolkit.googleapis.com", name: "projects/p" },
+        params: {},
+      });
+      expect(smsRes).to.deep.equal({ recaptchaActionOverride: "ALLOW" });
+
+      const passthrough: any = identity.beforeUserCreated((ev: any) => ev);
+      expect(await passthrough.run(null)).to.be.null;
+      expect(await passthrough.run(undefined)).to.be.undefined;
+    });
+
+    it("should preserve preset user/context without leaking user into context in .run()", async () => {
+      const presetUser = {
+        uid: "preset-user-uid",
+        emailVerified: true,
+        disabled: false,
+        metadata: { creationTime: "", lastSignInTime: "" },
+        providerData: [],
+      };
+      let capturedContext: any;
+      const createFn: any = identity.beforeUserCreated(({ user, context }) => {
+        capturedContext = context;
+        return { displayName: `${user.uid}:${context.ipAddress}` };
+      });
+      const resWithPresetUser = await createFn.run({
+        eventId: "preset-user-event",
+        eventType: "providers/cloud.auth/eventTypes/user.beforeCreate",
+        ipAddress: "198.51.100.5",
+        userAgent: "PresetUserAgent/1.0",
+        timestamp: "2026-01-01T00:00:00Z",
+        resource: { service: "identitytoolkit.googleapis.com", name: "projects/p" },
+        params: {},
+        user: presetUser,
+      });
+      expect(resWithPresetUser).to.deep.equal({ displayName: "preset-user-uid:198.51.100.5" });
+      expect("user" in capturedContext).to.be.false;
+      expect("data" in capturedContext).to.be.false;
+      expect("context" in capturedContext).to.be.false;
+
+      let ctxGetterCalls = 0;
+      const customNonEnumContext = { ipAddress: "198.51.100.6", locale: "de" };
+      const frozenWithNonEnumContext = Object.freeze(
+        Object.defineProperty(
+          {
+            eventId: "frozen-non-enum-event",
+            eventType: "providers/cloud.auth/eventTypes/user.beforeCreate",
+            ipAddress: "198.51.100.99",
+            userAgent: "FrozenAgent/1.0",
+            timestamp: "2026-01-01T00:00:00Z",
+            resource: { service: "identitytoolkit.googleapis.com", name: "projects/p" },
+            params: {},
+            data: {
+              uid: "frozen-data-uid",
+              emailVerified: false,
+              disabled: false,
+              metadata: { creationTime: "", lastSignInTime: "" },
+              providerData: [],
+            },
+          },
+          "context",
+          {
+            get: () => {
+              ctxGetterCalls++;
+              return customNonEnumContext;
+            },
+            enumerable: false,
+            configurable: false,
+          }
+        )
+      );
+      const frozenRes = await createFn.run(frozenWithNonEnumContext);
+      expect(frozenRes).to.deep.equal({ displayName: "frozen-data-uid:198.51.100.6" });
+      expect(ctxGetterCalls).to.equal(1);
+    });
+
+    it("should memoize context, keep getters non-enumerable, and refresh on reused fixtures in .run()", async () => {
+      let receivedEvent: any;
+      let ctxRead1: any;
+      let ctxRead2: any;
+      const createFn: any = identity.beforeUserCreated((ev) => {
+        receivedEvent = ev;
+        ctxRead1 = ev.context;
+        ctxRead2 = ev.context;
+        return {
+          displayName: `${ev.user.uid}:${ev.context.ipAddress}:${ev.context.locale}`,
+        };
+      });
+
+      const fixture: any = {
+        eventId: "reused-event-1",
+        eventType: "providers/cloud.auth/eventTypes/user.beforeCreate",
+        ipAddress: "198.51.100.10",
+        locale: "en-US",
+        userAgent: "ReuseAgent/1.0",
+        timestamp: "2026-01-01T00:00:00Z",
+        resource: { service: "identitytoolkit.googleapis.com", name: "projects/p" },
+        params: {},
+        data: {
+          uid: "reused-uid-1",
+          emailVerified: true,
+          disabled: false,
+          metadata: { creationTime: "", lastSignInTime: "" },
+          providerData: [],
+        },
+      };
+
+      const res1 = await createFn.run(fixture);
+      expect(receivedEvent).to.equal(fixture);
+      expect(ctxRead1).to.equal(ctxRead2);
+      expect(Object.keys(fixture)).to.not.include("context");
+      expect(Object.keys(fixture)).to.not.include("user");
+      expect(res1).to.deep.equal({ displayName: "reused-uid-1:198.51.100.10:en-US" });
+
+      fixture.ipAddress = "198.51.100.20";
+      fixture.locale = "fr-FR";
+      fixture.data = { ...fixture.data, uid: "reused-uid-2" };
+      const res2 = await createFn.run(fixture);
+      expect(receivedEvent).to.equal(fixture);
+      expect(ctxRead1).to.equal(ctxRead2);
+      expect(res2).to.deep.equal({ displayName: "reused-uid-2:198.51.100.20:fr-FR" });
+
+      Object.freeze(fixture);
+      const res3 = await createFn.run(fixture);
+      expect(res3).to.deep.equal({ displayName: "reused-uid-2:198.51.100.20:fr-FR" });
     });
   });
 

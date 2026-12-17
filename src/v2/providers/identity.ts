@@ -28,12 +28,12 @@ import { ResetValue, RESET_VALUE } from "../../common/options";
 import {
   AuthBlockingEvent,
   AuthBlockingEventType,
+  AuthEventContext,
   AuthUserRecord,
   BeforeCreateResponse,
   BeforeSignInResponse,
   BeforeEmailResponse,
   BeforeSmsResponse,
-  HandlerV2,
   HttpsError,
   wrapHandler,
   MaybeAsync,
@@ -175,7 +175,29 @@ export interface BlockingOptions {
  * @param handler - Event handler which is run every time before a user is created.
  */
 export function beforeUserCreated(
+  handler: (
+    event: AuthBlockingEvent & V1Compat<"user", AuthUserRecord, AuthEventContext>
+  ) => MaybeAsync<BeforeCreateResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before a user is created.
+ * @param handler - Event handler which is run every time before a user is created.
+ */
+export function beforeUserCreated(
   handler: (event: AuthBlockingEvent) => MaybeAsync<BeforeCreateResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before a user is created.
+ * @param opts - Object containing function options.
+ * @param handler - Event handler which is run every time before a user is created.
+ */
+export function beforeUserCreated(
+  opts: BlockingOptions,
+  handler: (
+    event: AuthBlockingEvent & V1Compat<"user", AuthUserRecord, AuthEventContext>
+  ) => MaybeAsync<BeforeCreateResponse | void>
 ): BlockingFunction;
 
 /**
@@ -194,10 +216,8 @@ export function beforeUserCreated(
  * @param handler? - If defined, an event handler which is run every time before a user is created.
  */
 export function beforeUserCreated(
-  optsOrHandler:
-    | BlockingOptions
-    | ((event: AuthBlockingEvent) => MaybeAsync<BeforeCreateResponse | void>),
-  handler?: (event: AuthBlockingEvent) => MaybeAsync<BeforeCreateResponse | void>
+  optsOrHandler: BlockingOptions | ((event: any) => MaybeAsync<BeforeCreateResponse | void>),
+  handler?: (event: any) => MaybeAsync<BeforeCreateResponse | void>
 ): BlockingFunction {
   return beforeOperation("beforeCreate", optsOrHandler, handler);
 }
@@ -207,7 +227,29 @@ export function beforeUserCreated(
  * @param handler - Event handler which is run every time before a user is signed in.
  */
 export function beforeUserSignedIn(
+  handler: (
+    event: AuthBlockingEvent & V1Compat<"user", AuthUserRecord, AuthEventContext>
+  ) => MaybeAsync<BeforeSignInResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before a user is signed in.
+ * @param handler - Event handler which is run every time before a user is signed in.
+ */
+export function beforeUserSignedIn(
   handler: (event: AuthBlockingEvent) => MaybeAsync<BeforeSignInResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before a user is signed in.
+ * @param opts - Object containing function options.
+ * @param handler - Event handler which is run every time before a user is signed in.
+ */
+export function beforeUserSignedIn(
+  opts: BlockingOptions,
+  handler: (
+    event: AuthBlockingEvent & V1Compat<"user", AuthUserRecord, AuthEventContext>
+  ) => MaybeAsync<BeforeSignInResponse | void>
 ): BlockingFunction;
 
 /**
@@ -226,10 +268,8 @@ export function beforeUserSignedIn(
  * @param handler - Event handler which is run every time before a user is signed in.
  */
 export function beforeUserSignedIn(
-  optsOrHandler:
-    | BlockingOptions
-    | ((event: AuthBlockingEvent) => MaybeAsync<BeforeSignInResponse | void>),
-  handler?: (event: AuthBlockingEvent) => MaybeAsync<BeforeSignInResponse | void>
+  optsOrHandler: BlockingOptions | ((event: any) => MaybeAsync<BeforeSignInResponse | void>),
+  handler?: (event: any) => MaybeAsync<BeforeSignInResponse | void>
 ): BlockingFunction {
   return beforeOperation("beforeSignIn", optsOrHandler, handler);
 }
@@ -239,7 +279,29 @@ export function beforeUserSignedIn(
  * @param handler - Event handler that is run before an email is sent to a user.
  */
 export function beforeEmailSent(
+  handler: (
+    event: AuthBlockingEvent & { context: AuthEventContext }
+  ) => MaybeAsync<BeforeEmailResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before an email is sent to a user.
+ * @param handler - Event handler that is run before an email is sent to a user.
+ */
+export function beforeEmailSent(
   handler: (event: AuthBlockingEvent) => MaybeAsync<BeforeEmailResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before an email is sent to a user.
+ * @param opts - Object containing function options.
+ * @param handler - Event handler that is run before an email is sent to a user.
+ */
+export function beforeEmailSent(
+  opts: Omit<BlockingOptions, "idToken" | "accessToken" | "refreshToken">,
+  handler: (
+    event: AuthBlockingEvent & { context: AuthEventContext }
+  ) => MaybeAsync<BeforeEmailResponse | void>
 ): BlockingFunction;
 
 /**
@@ -260,8 +322,8 @@ export function beforeEmailSent(
 export function beforeEmailSent(
   optsOrHandler:
     | Omit<BlockingOptions, "idToken" | "accessToken" | "refreshToken">
-    | ((event: AuthBlockingEvent) => MaybeAsync<BeforeEmailResponse | void>),
-  handler?: (event: AuthBlockingEvent) => MaybeAsync<BeforeEmailResponse | void>
+    | ((event: any) => MaybeAsync<BeforeEmailResponse | void>),
+  handler?: (event: any) => MaybeAsync<BeforeEmailResponse | void>
 ): BlockingFunction {
   return beforeOperation("beforeSendEmail", optsOrHandler, handler);
 }
@@ -270,7 +332,29 @@ export function beforeEmailSent(
  * @param handler - Event handler that is run before an SMS is sent to a user.
  */
 export function beforeSmsSent(
+  handler: (
+    event: AuthBlockingEvent & { context: AuthEventContext }
+  ) => MaybeAsync<BeforeSmsResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before an SMS is sent to a user.
+ * @param handler - Event handler that is run before an SMS is sent to a user.
+ */
+export function beforeSmsSent(
   handler: (event: AuthBlockingEvent) => MaybeAsync<BeforeSmsResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before an SMS is sent to a user.
+ * @param opts - Object containing function options.
+ * @param handler - Event handler that is run before an SMS is sent to a user.
+ */
+export function beforeSmsSent(
+  opts: Omit<BlockingOptions, "idToken" | "accessToken" | "refreshToken">,
+  handler: (
+    event: AuthBlockingEvent & { context: AuthEventContext }
+  ) => MaybeAsync<BeforeSmsResponse | void>
 ): BlockingFunction;
 
 /**
@@ -291,10 +375,17 @@ export function beforeSmsSent(
 export function beforeSmsSent(
   optsOrHandler:
     | Omit<BlockingOptions, "idToken" | "accessToken" | "refreshToken">
-    | ((event: AuthBlockingEvent) => MaybeAsync<BeforeSmsResponse | void>),
-  handler?: (event: AuthBlockingEvent) => MaybeAsync<BeforeSmsResponse | void>
+    | ((event: any) => MaybeAsync<BeforeSmsResponse | void>),
+  handler?: (event: any) => MaybeAsync<BeforeSmsResponse | void>
 ): BlockingFunction {
   return beforeOperation("beforeSendSms", optsOrHandler, handler);
+}
+
+const V1_COMPAT_GETTER = Symbol("firebase.functions.v2.identity.v1CompatGetter");
+
+interface V1CompatGetter<T> {
+  (): T;
+  [V1_COMPAT_GETTER]?: boolean;
 }
 
 /** @hidden */
@@ -303,15 +394,19 @@ export function beforeOperation(
   optsOrHandler:
     | BlockingOptions
     | ((
-        event: AuthBlockingEvent
+        event: any
       ) => MaybeAsync<
         BeforeCreateResponse | BeforeSignInResponse | BeforeEmailResponse | BeforeSmsResponse | void
       >),
-  handler: HandlerV2
+  handler?: (
+    event: any
+  ) => MaybeAsync<
+    BeforeCreateResponse | BeforeSignInResponse | BeforeEmailResponse | BeforeSmsResponse | void
+  >
 ): BlockingFunction {
   if (!handler || typeof optsOrHandler === "function") {
     handler = optsOrHandler as (
-      event: AuthBlockingEvent
+      event: any
     ) => MaybeAsync<
       BeforeCreateResponse | BeforeSignInResponse | BeforeEmailResponse | BeforeSmsResponse | void
     >;
@@ -354,7 +449,72 @@ export function beforeOperation(
     },
   ];
 
-  func.run = handler;
+  const hasUser = eventType === "beforeCreate" || eventType === "beforeSignIn";
+  func.run = (event: AuthBlockingEvent) => {
+    if (event && typeof event === "object") {
+      const ctxDesc = Object.getOwnPropertyDescriptor(event, "context");
+      const userDesc = Object.getOwnPropertyDescriptor(event, "user");
+      const isSdkCtx = Boolean(
+        (ctxDesc?.get as V1CompatGetter<AuthEventContext> | undefined)?.[V1_COMPAT_GETTER]
+      );
+      const isSdkUser = Boolean(
+        (userDesc?.get as V1CompatGetter<AuthUserRecord | undefined> | undefined)?.[
+          V1_COMPAT_GETTER
+        ]
+      );
+      const needsContext = !ctxDesc || isSdkCtx;
+      const needsUser = hasUser && (!userDesc || isSdkUser);
+      if (needsContext || needsUser) {
+        const canDefineInPlace =
+          Object.isExtensible(event) &&
+          (!needsContext || !ctxDesc || ctxDesc.configurable) &&
+          (!needsUser || !userDesc || userDesc.configurable);
+        let target: AuthBlockingEvent;
+        if (canDefineInPlace) {
+          target = event;
+        } else {
+          const descriptors = Object.getOwnPropertyDescriptors(event);
+          if (needsContext) {
+            delete descriptors.context;
+          }
+          if (needsUser) {
+            delete descriptors.user;
+          }
+          target = Object.create(Object.getPrototypeOf(event), descriptors);
+        }
+        if (needsContext) {
+          let memoizedContext: AuthEventContext | undefined;
+          const ctxGetter: V1CompatGetter<AuthEventContext> = () => {
+            if (!memoizedContext) {
+              const ctx: Record<string, unknown> = {};
+              for (const key of Object.keys(target)) {
+                if (key !== "data" && key !== "user" && key !== "context") {
+                  ctx[key] = (target as unknown as Record<string, unknown>)[key];
+                }
+              }
+              memoizedContext = ctx as unknown as AuthEventContext;
+            }
+            return memoizedContext;
+          };
+          ctxGetter[V1_COMPAT_GETTER] = true;
+          Object.defineProperty(target, "context", {
+            get: ctxGetter,
+            configurable: true,
+          });
+        }
+        if (needsUser) {
+          const userGetter: V1CompatGetter<AuthUserRecord | undefined> = () => target.data;
+          userGetter[V1_COMPAT_GETTER] = true;
+          Object.defineProperty(target, "user", {
+            get: userGetter,
+            configurable: true,
+          });
+        }
+        return handler(target);
+      }
+    }
+    return handler(event);
+  };
 
   return func;
 }

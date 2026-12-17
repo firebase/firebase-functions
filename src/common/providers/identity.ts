@@ -922,11 +922,21 @@ export function wrapHandler(eventType: AuthBlockingEventType, handler: AuthBlock
           ? (await (handler as HandlerV1)(authUserRecord, authEventContext)) || undefined
           : (await (handler as HandlerV1)(authEventContext)) || undefined;
       } else {
-        authResponse =
-          (await (handler as HandlerV2)({
-            ...authEventContext,
-            data: authUserRecord,
-          })) || undefined;
+        const event: AuthBlockingEvent = {
+          ...authEventContext,
+          data: authUserRecord,
+        };
+        Object.defineProperty(event, "context", {
+          get: () => authEventContext,
+          configurable: true,
+        });
+        if (authUserRecord) {
+          Object.defineProperty(event, "user", {
+            get: () => authUserRecord,
+            configurable: true,
+          });
+        }
+        authResponse = (await (handler as HandlerV2)(event)) || undefined;
       }
 
       validateAuthResponse(eventType, authResponse);
