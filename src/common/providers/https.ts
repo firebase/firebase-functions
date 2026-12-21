@@ -928,6 +928,7 @@ function wrapOnCallHandler<Req = any, Res = any, Stream = unknown>(
         };
         Object.defineProperty(arg, "context", {
           get: () => context,
+          enumerable: false,
           configurable: true,
         });
 

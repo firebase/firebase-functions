@@ -814,7 +814,10 @@ describe("onCall", () => {
 
       const resp = await runHandler(func, mockReq);
       expect(resp.status).to.equal(200);
+      const descriptor = Object.getOwnPropertyDescriptor(capturedRequest, "context");
+      expect(descriptor?.enumerable).to.be.false;
       expect(Object.keys(capturedRequest)).to.not.include("context");
+      expect({ ...capturedRequest }).to.not.have.property("context");
       expect(capturedRequest.context).to.equal(capturedRequest.context);
       expect(capturedRequest.context).to.deep.equal({
         rawRequest: mockReq,
@@ -877,165 +880,6 @@ describe("onCall", () => {
           hasRawRequest: true,
         },
       });
-    });
-
-    it("should provide v1-compatible context through .run() and preserve existing context", async () => {
-      const fn = https.onCall<{ payload: string }>(({ data, context }) => {
-        return {
-          payload: data.payload,
-          uid: context.auth?.uid,
-          appId: context.app?.appId,
-          iid: context.instanceIdToken,
-          rawRequest: context.rawRequest,
-        };
-      });
-
-      const fakeRawRequest = { headers: { "x-test": "raw-req-1" } } as any;
-      const result = await fn.run({
-        data: { payload: "run-data" },
-        auth: { uid: "run-uid", token: {} as any, rawToken: "run-raw-token" },
-        app: { appId: "run-app-id", token: {} as any },
-        instanceIdToken: "run-iid",
-        rawRequest: fakeRawRequest,
-        acceptsStreaming: false,
-      });
-
-      expect(result).to.deep.equal({
-        payload: "run-data",
-        uid: "run-uid",
-        appId: "run-app-id",
-        iid: "run-iid",
-        rawRequest: fakeRawRequest,
-      });
-
-      const frozenResult = await fn.run(
-        Object.freeze({
-          data: { payload: "frozen-data" },
-          auth: { uid: "frozen-uid", token: {} as any, rawToken: "frozen-token" },
-          rawRequest: fakeRawRequest,
-          acceptsStreaming: false,
-        })
-      );
-      expect(frozenResult.payload).to.equal("frozen-data");
-      expect(frozenResult.uid).to.equal("frozen-uid");
-
-      const customContext = { auth: { uid: "custom-ctx-uid" }, rawRequest: fakeRawRequest } as any;
-      const presetResult = await fn.run({
-        data: { payload: "preset-data" },
-        rawRequest: fakeRawRequest,
-        acceptsStreaming: false,
-        context: customContext,
-      } as any);
-      expect(presetResult.uid).to.equal("custom-ctx-uid");
-    });
-
-    it("should memoize context, keep it non-enumerable, and refresh on reused fixtures in .run()", async () => {
-      let receivedReq: any;
-      let firstRead: any;
-      let secondRead: any;
-      const fn = https.onCall<{ payload: string }>((req) => {
-        receivedReq = req;
-        firstRead = req.context;
-        secondRead = req.context;
-        return {
-          payload: req.data.payload,
-          uid: req.context.auth?.uid,
-          appId: req.context.app?.appId,
-          iid: req.context.instanceIdToken,
-          rawRequest: req.context.rawRequest,
-        };
-      });
-
-      const rawReq1 = { headers: { "x-test": "raw-1" } } as any;
-      const rawReq2 = { headers: { "x-test": "raw-2" } } as any;
-      const fixture: https.CallableRequest<{ payload: string }> = {
-        data: { payload: "call-1" },
-        auth: { uid: "uid-1", token: {} as any, rawToken: "tok-1" },
-        app: { appId: "app-1", token: {} as any },
-        instanceIdToken: "iid-1",
-        rawRequest: rawReq1,
-        acceptsStreaming: false,
-      };
-
-      const res1 = await fn.run(fixture);
-      expect(receivedReq).to.equal(fixture);
-      expect(firstRead).to.equal(secondRead);
-      expect(Object.keys(fixture)).to.not.include("context");
-      expect(res1).to.deep.equal({
-        payload: "call-1",
-        uid: "uid-1",
-        appId: "app-1",
-        iid: "iid-1",
-        rawRequest: rawReq1,
-      });
-
-      fixture.data = { payload: "call-2" };
-      fixture.auth = { uid: "uid-2", token: {} as any, rawToken: "tok-2" };
-      fixture.app = { appId: "app-2", token: {} as any };
-      fixture.instanceIdToken = "iid-2";
-      fixture.rawRequest = rawReq2;
-
-      const res2 = await fn.run(fixture);
-      expect(receivedReq).to.equal(fixture);
-      expect(firstRead).to.equal(secondRead);
-      expect(res2).to.deep.equal({
-        payload: "call-2",
-        uid: "uid-2",
-        appId: "app-2",
-        iid: "iid-2",
-        rawRequest: rawReq2,
-      });
-
-      delete fixture.auth;
-      const res3 = await fn.run(fixture);
-      expect(res3.uid).to.be.undefined;
-
-      Object.freeze(fixture);
-      const res4 = await fn.run(fixture);
-      expect(res4.appId).to.equal("app-2");
-      expect(res4.iid).to.equal("iid-2");
-    });
-
-    it("should handle null/undefined and preserve non-enumerable preset context in .run()", async () => {
-      const passthrough = https.onCall((req: any) => req);
-      expect(await passthrough.run(null as any)).to.be.null;
-      expect(await passthrough.run(undefined as any)).to.be.undefined;
-
-      let getterInvoked = 0;
-      const fakeRawRequest = { headers: { "x-test": "frozen-non-enum" } } as any;
-      const customContext = { auth: { uid: "non-enum-uid" }, rawRequest: fakeRawRequest };
-      const frozenWithNonEnumContext = Object.freeze(
-        Object.defineProperty(
-          {
-            data: { payload: "frozen-non-enum-data" },
-            rawRequest: fakeRawRequest,
-            acceptsStreaming: false,
-          },
-          "context",
-          {
-            get: () => {
-              getterInvoked++;
-              return customContext;
-            },
-            enumerable: false,
-            configurable: false,
-          }
-        )
-      );
-
-      const fnNoRead = https.onCall<{ payload: string }>((req) => req.data.payload);
-      expect(await fnNoRead.run(frozenWithNonEnumContext)).to.equal("frozen-non-enum-data");
-      expect(getterInvoked).to.equal(0);
-
-      const fnRead = https.onCall<{ payload: string }>(({ data, context }) => ({
-        payload: data.payload,
-        uid: context.auth?.uid,
-      }));
-      expect(await fnRead.run(frozenWithNonEnumContext)).to.deep.equal({
-        payload: "frozen-non-enum-data",
-        uid: "non-enum-uid",
-      });
-      expect(getterInvoked).to.equal(1);
     });
   });
 });
