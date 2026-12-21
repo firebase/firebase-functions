@@ -21,6 +21,7 @@
 // SOFTWARE.
 
 import { expect } from "chai";
+import * as sinon from "sinon";
 import * as testLab from "../../../src/v2/providers/testLab";
 import * as v1TestLab from "../../../src/v1/providers/testLab";
 import * as options from "../../../src/v2/options";
@@ -97,6 +98,7 @@ describe("onTestMatrixCompleted", () => {
   describe("v1-compatible getters", () => {
     afterEach(() => {
       delete process.env.GCLOUD_PROJECT;
+      sinon.restore();
     });
 
     it("should lazily construct a v1 TestMatrix and EventContext for FINISHED events", async () => {
@@ -185,48 +187,57 @@ describe("onTestMatrixCompleted", () => {
     });
 
     it("should not construct V1 TestMatrix until testMatrix property is accessed", async () => {
-      let resultStorageAccessCount = 0;
-      const data: any = {
-        testMatrixId: "matrix-lazy-1",
-        createTime: "2026-03-20T12:00:00.000Z",
-        state: "FINISHED",
-        outcomeSummary: "SUCCESS",
-        invalidMatrixDetails: "",
-        clientInfo: { client: "gcloud", details: {} },
-      };
-      Object.defineProperty(data, "resultStorage", {
-        get: () => {
-          resultStorageAccessCount++;
-          return {
+      const testMatrixSpy = sinon.spy(v1TestLab, "TestMatrix");
+      const makeRaw = (id: string): CloudEvent<testLab.TestMatrixCompletedData> => ({
+        specversion: "1.0",
+        id,
+        source: "//firebasetestlab.googleapis.com/projects/lazy-project",
+        subject: "testMatrices/matrix-lazy-1",
+        type: testLab.eventType,
+        time: "2026-03-20T12:00:00.000Z",
+        data: {
+          testMatrixId: "matrix-lazy-1",
+          createTime: "2026-03-20T12:00:00.000Z",
+          state: "FINISHED",
+          outcomeSummary: "SUCCESS",
+          invalidMatrixDetails: "",
+          resultStorage: {
             gcsPath: "gs://lazy-bucket/out",
             resultsUri: "",
             toolResultsHistory: "",
             toolResultsExecution: "",
-          };
+          },
+          clientInfo: { client: "gcloud", details: {} },
         },
-        enumerable: true,
       });
 
       let capturedEvent: any;
       const func = testLab.onTestMatrixCompleted((e) => {
         capturedEvent = e;
+        return e.data.testMatrixId;
       });
 
-      await func({
-        specversion: "1.0",
-        id: "lazy-event-id",
-        source: "//firebasetestlab.googleapis.com/projects/lazy-project",
-        subject: "testMatrices/matrix-lazy-1",
-        type: testLab.eventType,
-        time: "2026-03-20T12:00:00.000Z",
-        data,
-      });
+      expect(await func(makeRaw("lazy-event-http"))).to.equal("matrix-lazy-1");
+      expect(testMatrixSpy.callCount).to.equal(0);
 
-      expect(resultStorageAccessCount).to.equal(0);
-      expect(capturedEvent.testMatrix.resultStorage.gcsPath).to.equal("gs://lazy-bucket/out");
-      expect(resultStorageAccessCount).to.equal(1);
-      expect(capturedEvent.testMatrix.resultStorage.gcsPath).to.equal("gs://lazy-bucket/out");
-      expect(resultStorageAccessCount).to.equal(1);
+      const firstHttpMatrix = capturedEvent.testMatrix;
+      expect(testMatrixSpy.callCount).to.equal(1);
+      expect(firstHttpMatrix).to.be.instanceOf(v1TestLab.TestMatrix);
+      expect(firstHttpMatrix.resultStorage.gcsPath).to.equal("gs://lazy-bucket/out");
+      expect(capturedEvent.testMatrix).to.equal(firstHttpMatrix);
+      expect(testMatrixSpy.callCount).to.equal(1);
+
+      testMatrixSpy.resetHistory();
+
+      expect(func.run(makeRaw("lazy-event-run"))).to.equal("matrix-lazy-1");
+      expect(testMatrixSpy.callCount).to.equal(0);
+
+      const firstRunMatrix = capturedEvent.testMatrix;
+      expect(testMatrixSpy.callCount).to.equal(1);
+      expect(firstRunMatrix).to.be.instanceOf(v1TestLab.TestMatrix);
+      expect(firstRunMatrix.resultStorage.gcsPath).to.equal("gs://lazy-bucket/out");
+      expect(capturedEvent.testMatrix).to.equal(firstRunMatrix);
+      expect(testMatrixSpy.callCount).to.equal(1);
     });
 
     it("should handle INVALID matrices with unset optional fields and destructuring with opts", async () => {
