@@ -51,7 +51,7 @@ import { UserRecord as AdminUserRecord } from "firebase-admin/auth";
 import { userRecordConstructor } from "../../common/providers/identity";
 
 export { HttpsError };
-export type { AuthUserRecord, AuthBlockingEvent };
+export type { AuthUserRecord, AuthBlockingEvent, AuthEventContext };
 
 /** @hidden Internally used when parsing the options. */
 interface InternalOptions {
@@ -171,12 +171,13 @@ export interface BlockingOptions {
 }
 
 /**
- * Handles an event that is triggered before a user is created.
+ * Handles an event that is triggered before a user is created, supporting
+ * v1-style `{ user, context }` destructuring.
  * @param handler - Event handler which is run every time before a user is created.
  */
 export function beforeUserCreated(
   handler: (
-    event: AuthBlockingEvent & V1Compat<"user", AuthUserRecord, AuthEventContext>
+    event: AuthBlockingEvent & { user: AuthUserRecord; context: AuthEventContext }
   ) => MaybeAsync<BeforeCreateResponse | void>
 ): BlockingFunction;
 
@@ -189,14 +190,15 @@ export function beforeUserCreated(
 ): BlockingFunction;
 
 /**
- * Handles an event that is triggered before a user is created.
+ * Handles an event that is triggered before a user is created, supporting
+ * v1-style `{ user, context }` destructuring.
  * @param opts - Object containing function options.
  * @param handler - Event handler which is run every time before a user is created.
  */
 export function beforeUserCreated(
   opts: BlockingOptions,
   handler: (
-    event: AuthBlockingEvent & V1Compat<"user", AuthUserRecord, AuthEventContext>
+    event: AuthBlockingEvent & { user: AuthUserRecord; context: AuthEventContext }
   ) => MaybeAsync<BeforeCreateResponse | void>
 ): BlockingFunction;
 
@@ -223,12 +225,13 @@ export function beforeUserCreated(
 }
 
 /**
- * Handles an event that is triggered before a user is signed in.
+ * Handles an event that is triggered before a user is signed in, supporting
+ * v1-style `{ user, context }` destructuring.
  * @param handler - Event handler which is run every time before a user is signed in.
  */
 export function beforeUserSignedIn(
   handler: (
-    event: AuthBlockingEvent & V1Compat<"user", AuthUserRecord, AuthEventContext>
+    event: AuthBlockingEvent & { user: AuthUserRecord; context: AuthEventContext }
   ) => MaybeAsync<BeforeSignInResponse | void>
 ): BlockingFunction;
 
@@ -241,14 +244,15 @@ export function beforeUserSignedIn(
 ): BlockingFunction;
 
 /**
- * Handles an event that is triggered before a user is signed in.
+ * Handles an event that is triggered before a user is signed in, supporting
+ * v1-style `{ user, context }` destructuring.
  * @param opts - Object containing function options.
  * @param handler - Event handler which is run every time before a user is signed in.
  */
 export function beforeUserSignedIn(
   opts: BlockingOptions,
   handler: (
-    event: AuthBlockingEvent & V1Compat<"user", AuthUserRecord, AuthEventContext>
+    event: AuthBlockingEvent & { user: AuthUserRecord; context: AuthEventContext }
   ) => MaybeAsync<BeforeSignInResponse | void>
 ): BlockingFunction;
 
@@ -275,7 +279,8 @@ export function beforeUserSignedIn(
 }
 
 /**
- * Handles an event that is triggered before an email is sent to a user.
+ * Handles an event that is triggered before an email is sent to a user, supporting
+ * v1-style `{ context }` destructuring.
  * @param handler - Event handler that is run before an email is sent to a user.
  */
 export function beforeEmailSent(
@@ -293,7 +298,8 @@ export function beforeEmailSent(
 ): BlockingFunction;
 
 /**
- * Handles an event that is triggered before an email is sent to a user.
+ * Handles an event that is triggered before an email is sent to a user, supporting
+ * v1-style `{ context }` destructuring.
  * @param opts - Object containing function options.
  * @param handler - Event handler that is run before an email is sent to a user.
  */
@@ -328,7 +334,8 @@ export function beforeEmailSent(
   return beforeOperation("beforeSendEmail", optsOrHandler, handler);
 }
 /**
- * Handles an event that is triggered before an SMS is sent to a user.
+ * Handles an event that is triggered before an SMS is sent to a user, supporting
+ * v1-style `{ context }` destructuring.
  * @param handler - Event handler that is run before an SMS is sent to a user.
  */
 export function beforeSmsSent(
@@ -346,7 +353,8 @@ export function beforeSmsSent(
 ): BlockingFunction;
 
 /**
- * Handles an event that is triggered before an SMS is sent to a user.
+ * Handles an event that is triggered before an SMS is sent to a user, supporting
+ * v1-style `{ context }` destructuring.
  * @param opts - Object containing function options.
  * @param handler - Event handler that is run before an SMS is sent to a user.
  */
@@ -379,13 +387,6 @@ export function beforeSmsSent(
   handler?: (event: any) => MaybeAsync<BeforeSmsResponse | void>
 ): BlockingFunction {
   return beforeOperation("beforeSendSms", optsOrHandler, handler);
-}
-
-const V1_COMPAT_GETTER = Symbol("firebase.functions.v2.identity.v1CompatGetter");
-
-interface V1CompatGetter<T> {
-  (): T;
-  [V1_COMPAT_GETTER]?: boolean;
 }
 
 /** @hidden */
@@ -449,72 +450,7 @@ export function beforeOperation(
     },
   ];
 
-  const hasUser = eventType === "beforeCreate" || eventType === "beforeSignIn";
-  func.run = (event: AuthBlockingEvent) => {
-    if (event && typeof event === "object") {
-      const ctxDesc = Object.getOwnPropertyDescriptor(event, "context");
-      const userDesc = Object.getOwnPropertyDescriptor(event, "user");
-      const isSdkCtx = Boolean(
-        (ctxDesc?.get as V1CompatGetter<AuthEventContext> | undefined)?.[V1_COMPAT_GETTER]
-      );
-      const isSdkUser = Boolean(
-        (userDesc?.get as V1CompatGetter<AuthUserRecord | undefined> | undefined)?.[
-          V1_COMPAT_GETTER
-        ]
-      );
-      const needsContext = !ctxDesc || isSdkCtx;
-      const needsUser = hasUser && (!userDesc || isSdkUser);
-      if (needsContext || needsUser) {
-        const canDefineInPlace =
-          Object.isExtensible(event) &&
-          (!needsContext || !ctxDesc || ctxDesc.configurable) &&
-          (!needsUser || !userDesc || userDesc.configurable);
-        let target: AuthBlockingEvent;
-        if (canDefineInPlace) {
-          target = event;
-        } else {
-          const descriptors = Object.getOwnPropertyDescriptors(event);
-          if (needsContext) {
-            delete descriptors.context;
-          }
-          if (needsUser) {
-            delete descriptors.user;
-          }
-          target = Object.create(Object.getPrototypeOf(event), descriptors);
-        }
-        if (needsContext) {
-          let memoizedContext: AuthEventContext | undefined;
-          const ctxGetter: V1CompatGetter<AuthEventContext> = () => {
-            if (!memoizedContext) {
-              const ctx: Record<string, unknown> = {};
-              for (const key of Object.keys(target)) {
-                if (key !== "data" && key !== "user" && key !== "context") {
-                  ctx[key] = (target as unknown as Record<string, unknown>)[key];
-                }
-              }
-              memoizedContext = ctx as unknown as AuthEventContext;
-            }
-            return memoizedContext;
-          };
-          ctxGetter[V1_COMPAT_GETTER] = true;
-          Object.defineProperty(target, "context", {
-            get: ctxGetter,
-            configurable: true,
-          });
-        }
-        if (needsUser) {
-          const userGetter: V1CompatGetter<AuthUserRecord | undefined> = () => target.data;
-          userGetter[V1_COMPAT_GETTER] = true;
-          Object.defineProperty(target, "user", {
-            get: userGetter,
-            configurable: true,
-          });
-        }
-        return handler(target);
-      }
-    }
-    return handler(event);
-  };
+  func.run = handler;
 
   return func;
 }

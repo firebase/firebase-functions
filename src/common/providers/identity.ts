@@ -928,11 +928,13 @@ export function wrapHandler(eventType: AuthBlockingEventType, handler: AuthBlock
         };
         Object.defineProperty(event, "context", {
           get: () => authEventContext,
+          enumerable: false,
           configurable: true,
         });
         if (authUserRecord) {
           Object.defineProperty(event, "user", {
             get: () => authUserRecord,
+            enumerable: false,
             configurable: true,
           });
         }
