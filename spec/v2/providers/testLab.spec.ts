@@ -188,9 +188,9 @@ describe("onTestMatrixCompleted", () => {
 
     it("should not construct V1 TestMatrix until testMatrix property is accessed", async () => {
       const testMatrixSpy = sinon.spy(v1TestLab, "TestMatrix");
-      const makeRaw = (id: string): CloudEvent<testLab.TestMatrixCompletedData> => ({
+      const raw: CloudEvent<testLab.TestMatrixCompletedData> = {
         specversion: "1.0",
-        id,
+        id: "lazy-event-http",
         source: "//firebasetestlab.googleapis.com/projects/lazy-project",
         subject: "testMatrices/matrix-lazy-1",
         type: testLab.eventType,
@@ -209,7 +209,7 @@ describe("onTestMatrixCompleted", () => {
           },
           clientInfo: { client: "gcloud", details: {} },
         },
-      });
+      };
 
       let capturedEvent: any;
       const func = testLab.onTestMatrixCompleted((e) => {
@@ -217,7 +217,16 @@ describe("onTestMatrixCompleted", () => {
         return e.data.testMatrixId;
       });
 
-      expect(await func(makeRaw("lazy-event-http"))).to.equal("matrix-lazy-1");
+      expect(await func(raw)).to.equal("matrix-lazy-1");
+      expect(testMatrixSpy.callCount).to.equal(0);
+      expect(Object.getOwnPropertyDescriptor(capturedEvent, "testMatrix")?.enumerable).to.be.false;
+      expect(Object.getOwnPropertyDescriptor(capturedEvent, "context")?.enumerable).to.be.false;
+      expect(Object.keys(capturedEvent)).to.not.include("testMatrix");
+      expect(Object.keys(capturedEvent)).to.not.include("context");
+      const spreadEvent = { ...capturedEvent };
+      expect(spreadEvent).to.not.have.property("testMatrix");
+      expect(spreadEvent).to.not.have.property("context");
+      expect(JSON.parse(JSON.stringify(capturedEvent))).to.not.have.property("testMatrix");
       expect(testMatrixSpy.callCount).to.equal(0);
 
       const firstHttpMatrix = capturedEvent.testMatrix;
@@ -225,18 +234,6 @@ describe("onTestMatrixCompleted", () => {
       expect(firstHttpMatrix).to.be.instanceOf(v1TestLab.TestMatrix);
       expect(firstHttpMatrix.resultStorage.gcsPath).to.equal("gs://lazy-bucket/out");
       expect(capturedEvent.testMatrix).to.equal(firstHttpMatrix);
-      expect(testMatrixSpy.callCount).to.equal(1);
-
-      testMatrixSpy.resetHistory();
-
-      expect(func.run(makeRaw("lazy-event-run"))).to.equal("matrix-lazy-1");
-      expect(testMatrixSpy.callCount).to.equal(0);
-
-      const firstRunMatrix = capturedEvent.testMatrix;
-      expect(testMatrixSpy.callCount).to.equal(1);
-      expect(firstRunMatrix).to.be.instanceOf(v1TestLab.TestMatrix);
-      expect(firstRunMatrix.resultStorage.gcsPath).to.equal("gs://lazy-bucket/out");
-      expect(capturedEvent.testMatrix).to.equal(firstRunMatrix);
       expect(testMatrixSpy.callCount).to.equal(1);
     });
 
@@ -309,46 +306,6 @@ describe("onTestMatrixCompleted", () => {
       });
     });
 
-    it("should support v1-compatible getters through .run()", () => {
-      const func = testLab.onTestMatrixCompleted(({ testMatrix, context }) => ({
-        id: testMatrix.testMatrixId,
-        clientName: testMatrix.clientInfo.name,
-        eventType: context.eventType,
-      }));
-
-      const raw = Object.freeze({
-        specversion: "1.0" as const,
-        id: "run-event-id",
-        source: "//firebasetestlab.googleapis.com/projects/run-project",
-        subject: "testMatrices/matrix-run-1",
-        type: testLab.eventType,
-        time: "2026-03-20T14:00:00.000Z",
-        data: {
-          testMatrixId: "matrix-run-1",
-          createTime: "2026-03-20T13:55:00.000Z",
-          state: "FINISHED" as const,
-          outcomeSummary: "FAILURE" as const,
-          invalidMatrixDetails: "",
-          resultStorage: {
-            toolResultsHistory: "",
-            toolResultsExecution: "",
-            resultsUri: "",
-            gcsPath: "",
-          },
-          clientInfo: {
-            client: "run-client",
-            details: {},
-          },
-        },
-      });
-
-      expect(func.run(raw)).to.deep.equal({
-        id: "matrix-run-1",
-        clientName: "run-client",
-        eventType: "google.testing.testMatrix.complete",
-      });
-    });
-
     it("should handle unset proto3 optional fields, null/undefined data, and malformed fields", async () => {
       let captured: any;
       const func = testLab.onTestMatrixCompleted((e) => {
@@ -365,7 +322,7 @@ describe("onTestMatrixCompleted", () => {
         data: {
           testMatrixId: "matrix-unset-1",
           createTime: "2026-03-20T14:58:00.000Z",
-          state: "INVALID",
+          state: "TEST_STATE_UNSPECIFIED",
           outcomeSummary: "OUTCOME_SUMMARY_UNSPECIFIED",
           invalidMatrixDetails: "INVALID_MATRIX_DETAILS_UNSPECIFIED",
           resultStorage: undefined,
@@ -374,6 +331,7 @@ describe("onTestMatrixCompleted", () => {
       });
 
       expect(captured.testMatrix).to.be.instanceOf(v1TestLab.TestMatrix);
+      expect(captured.testMatrix.state).to.be.undefined;
       expect(captured.testMatrix.outcomeSummary).to.be.undefined;
       expect(captured.testMatrix.invalidMatrixDetails).to.be.undefined;
       expect(captured.testMatrix.resultStorage).to.be.instanceOf(v1TestLab.ResultStorage);
@@ -515,139 +473,6 @@ describe("onTestMatrixCompleted", () => {
       const passthrough = testLab.onTestMatrixCompleted((ev: any) => ev);
       expect(await passthrough(null)).to.be.null;
       expect(await passthrough(undefined)).to.be.undefined;
-    });
-
-    it("should handle null/undefined, non-configurable presets, laziness, and reused fixtures in .run()", () => {
-      const passthrough = testLab.onTestMatrixCompleted((ev: any) => ev);
-      expect(passthrough.run(null)).to.be.null;
-      expect(passthrough.run(undefined)).to.be.undefined;
-
-      let ctxGetterCalls = 0;
-      let matrixGetterCalls = 0;
-      const customCtx = { eventId: "preset-ctx-id", eventType: "custom.event" };
-      const customMatrix = { testMatrixId: "preset-matrix-id" };
-      const eventWithPresets: any = {
-        specversion: "1.0",
-        id: "ignored-id",
-        source: "//firebasetestlab.googleapis.com/projects/p",
-        type: testLab.eventType,
-        time: "2026-03-20T18:00:00.000Z",
-        data: { testMatrixId: "ignored-matrix" },
-      };
-      Object.defineProperty(eventWithPresets, "context", {
-        get: () => {
-          ctxGetterCalls++;
-          return customCtx;
-        },
-        enumerable: false,
-        configurable: false,
-      });
-      Object.defineProperty(eventWithPresets, "testMatrix", {
-        get: () => {
-          matrixGetterCalls++;
-          return customMatrix;
-        },
-        enumerable: false,
-        configurable: false,
-      });
-
-      const noReadFn = testLab.onTestMatrixCompleted((ev) => ev.id);
-      expect(noReadFn.run(eventWithPresets)).to.equal("ignored-id");
-      expect(ctxGetterCalls).to.equal(0);
-      expect(matrixGetterCalls).to.equal(0);
-
-      const readFn = testLab.onTestMatrixCompleted(({ testMatrix, context }) => ({
-        matrixId: testMatrix.testMatrixId,
-        eventId: context.eventId,
-      }));
-      expect(readFn.run(eventWithPresets)).to.deep.equal({
-        matrixId: "preset-matrix-id",
-        eventId: "preset-ctx-id",
-      });
-      expect(ctxGetterCalls).to.equal(1);
-      expect(matrixGetterCalls).to.equal(1);
-
-      let partialCtxCalls = 0;
-      const frozenPartialPreset = Object.freeze(
-        Object.defineProperty(
-          {
-            specversion: "1.0",
-            id: "partial-id",
-            source: "//firebasetestlab.googleapis.com/projects/partial-proj",
-            subject: "testMatrices/matrix-partial",
-            type: testLab.eventType,
-            time: "2026-03-20T18:00:30.000Z",
-            data: { testMatrixId: "matrix-partial", state: "FINISHED" },
-          },
-          "context",
-          {
-            get: () => {
-              partialCtxCalls++;
-              return { eventId: "partial-preset-ctx" };
-            },
-            enumerable: false,
-            configurable: false,
-          }
-        )
-      );
-      expect(noReadFn.run(frozenPartialPreset as any)).to.equal("partial-id");
-      expect(partialCtxCalls).to.equal(0);
-      expect(readFn.run(frozenPartialPreset as any)).to.deep.equal({
-        matrixId: "matrix-partial",
-        eventId: "partial-preset-ctx",
-      });
-      expect(partialCtxCalls).to.equal(1);
-
-      let receivedEvent: any;
-      let m1: any;
-      let m2: any;
-      let c1: any;
-      let c2: any;
-      const reuseFn = testLab.onTestMatrixCompleted((ev) => {
-        receivedEvent = ev;
-        m1 = ev.testMatrix;
-        m2 = ev.testMatrix;
-        c1 = ev.context;
-        c2 = ev.context;
-        return { id: ev.testMatrix.testMatrixId, eventId: ev.context.eventId };
-      });
-
-      const fixture: any = {
-        specversion: "1.0",
-        id: "reuse-ev-1",
-        source: "//firebasetestlab.googleapis.com/projects/reuse-proj",
-        subject: "testMatrices/matrix-reuse-1",
-        type: testLab.eventType,
-        time: "2026-03-20T18:01:00.000Z",
-        data: { testMatrixId: "matrix-reuse-1", state: "FINISHED" },
-      };
-      const keysBefore = Object.keys(fixture);
-
-      expect(reuseFn.run(fixture)).to.deep.equal({
-        id: "matrix-reuse-1",
-        eventId: "reuse-ev-1",
-      });
-      expect(receivedEvent).to.equal(fixture);
-      expect(m1).to.equal(m2);
-      expect(c1).to.equal(c2);
-      expect(Object.keys(fixture)).to.deep.equal(keysBefore);
-
-      fixture.id = "reuse-ev-2";
-      fixture.data = { testMatrixId: "matrix-reuse-2", state: "ERROR" };
-      expect(reuseFn.run(fixture)).to.deep.equal({
-        id: "matrix-reuse-2",
-        eventId: "reuse-ev-2",
-      });
-      expect(receivedEvent).to.equal(fixture);
-      expect(m1).to.equal(m2);
-      expect(c1).to.equal(c2);
-      expect(Object.keys(fixture)).to.deep.equal(keysBefore);
-
-      Object.freeze(fixture);
-      expect(reuseFn.run(fixture)).to.deep.equal({
-        id: "matrix-reuse-2",
-        eventId: "reuse-ev-2",
-      });
     });
   });
 });

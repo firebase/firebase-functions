@@ -23,10 +23,12 @@
 import { withInit } from "../../common/onInit";
 import { initV2Endpoint, ManifestEndpoint } from "../../runtime/manifest";
 import { TestMatrix as V1TestMatrix } from "../../v1/providers/testLab";
-import { addV1Compat, V1Compat } from "../compat";
+import { V1Compat } from "../compat";
 import { CloudEvent, CloudFunction } from "../core";
 import { EventHandlerOptions, getGlobalOptions, optionsToEndpoint } from "../options";
 import { wrapTraceContext } from "../trace";
+
+export type { V1TestMatrix };
 
 /** @internal */
 export const eventType = "google.firebase.testlab.testMatrix.v1.completed";
@@ -212,13 +214,14 @@ function toV1TestMatrix(event: CloudEvent<TestMatrixCompletedData>): V1TestMatri
     typeof rawHistory === "string" ? rawHistory.match(TOOL_RESULTS_HISTORY_REGEX) : null;
   const executionMatch =
     typeof rawExecution === "string" ? rawExecution.match(TOOL_RESULTS_EXECUTION_REGEX) : null;
+  const state = data.state;
   const outcomeSummary = data.outcomeSummary;
   const invalidMatrixDetails = data.invalidMatrixDetails;
 
   return new V1TestMatrix({
     testMatrixId: extractMatrixId(event),
     timestamp: data.createTime,
-    state: data.state,
+    state: state && state !== "TEST_STATE_UNSPECIFIED" ? state : undefined,
     outcomeSummary:
       outcomeSummary && outcomeSummary !== "OUTCOME_SUMMARY_UNSPECIFIED"
         ? outcomeSummary
@@ -247,15 +250,47 @@ function toV1TestMatrix(event: CloudEvent<TestMatrixCompletedData>): V1TestMatri
   });
 }
 
-const V1_COMPAT_GETTER = Symbol("firebase.functions.v2.testLab.v1CompatGetter");
+const V1_COMPAT_PATCHED = Symbol.for("firebase.functions.v2.compat");
 
-interface V1CompatGetter<T> {
-  (): T;
-  [V1_COMPAT_GETTER]?: boolean;
+function attachV1Compat(event: CloudEvent<TestMatrixCompletedData>): void {
+  if ((event as unknown as Record<symbol, unknown>)[V1_COMPAT_PATCHED]) {
+    return;
+  }
+  Object.defineProperty(event, V1_COMPAT_PATCHED, {
+    value: true,
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  });
+
+  let memoizedContext: ReturnType<typeof getV1Context> | undefined;
+  Object.defineProperty(event, "context", {
+    get: () => {
+      if (!memoizedContext) {
+        memoizedContext = getV1Context(event);
+      }
+      return memoizedContext;
+    },
+    enumerable: false,
+    configurable: true,
+  });
+
+  let memoizedMatrix: V1TestMatrix | undefined;
+  Object.defineProperty(event, "testMatrix", {
+    get: () => {
+      if (!memoizedMatrix) {
+        memoizedMatrix = toV1TestMatrix(event);
+      }
+      return memoizedMatrix;
+    },
+    enumerable: false,
+    configurable: true,
+  });
 }
 
 /**
- * Event handler which triggers when a Firebase test matrix completes.
+ * Event handler which triggers when a Firebase test matrix completes, supporting
+ * v1-style `{ testMatrix, context }` destructuring.
  *
  * @param handler - Event handler which is run every time a Firebase test matrix completes.
  * @returns A Cloud Function that you can export and deploy.
@@ -279,7 +314,8 @@ export function onTestMatrixCompleted(
 ): CloudFunction<CloudEvent<TestMatrixCompletedData>>;
 
 /**
- * Event handler which triggers when a Firebase test matrix completes.
+ * Event handler which triggers when a Firebase test matrix completes, supporting
+ * v1-style `{ testMatrix, context }` destructuring.
  *
  * @param opts - Options that can be set on an individual event-handling function.
  * @param handler - Event handler which is run every time a Firebase test matrix completes.
@@ -336,79 +372,10 @@ export function onTestMatrixCompleted(
         ? raw
         : Object.create(Object.getPrototypeOf(raw), Object.getOwnPropertyDescriptors(raw))
     ) as CloudEvent<TestMatrixCompletedData>;
-    const patchedEvent = addV1Compat(event, {
-      context: () => getV1Context(event),
-      testMatrix: () => toV1TestMatrix(event),
-    });
-    return wrappedHandler(patchedEvent);
+    attachV1Compat(event);
+    return wrappedHandler(event);
   };
-
-  func.run = (event: CloudEvent<TestMatrixCompletedData>) => {
-    if (!event || typeof event !== "object") {
-      return handler(event);
-    }
-    const ctxDesc = Object.getOwnPropertyDescriptor(event, "context");
-    const matrixDesc = Object.getOwnPropertyDescriptor(event, "testMatrix");
-    const isSdkCtx = Boolean(
-      (ctxDesc?.get as V1CompatGetter<ReturnType<typeof getV1Context>> | undefined)?.[
-        V1_COMPAT_GETTER
-      ]
-    );
-    const isSdkMatrix = Boolean(
-      (matrixDesc?.get as V1CompatGetter<V1TestMatrix> | undefined)?.[V1_COMPAT_GETTER]
-    );
-    const needsContext = !ctxDesc || isSdkCtx;
-    const needsTestMatrix = !matrixDesc || isSdkMatrix;
-    if (!needsContext && !needsTestMatrix) {
-      return handler(event);
-    }
-    const canDefineInPlace =
-      Object.isExtensible(event) &&
-      (!needsContext || !ctxDesc || ctxDesc.configurable) &&
-      (!needsTestMatrix || !matrixDesc || matrixDesc.configurable);
-    let target: CloudEvent<TestMatrixCompletedData>;
-    if (canDefineInPlace) {
-      target = event;
-    } else {
-      const descriptors = Object.getOwnPropertyDescriptors(event);
-      if (needsContext) {
-        delete descriptors.context;
-      }
-      if (needsTestMatrix) {
-        delete descriptors.testMatrix;
-      }
-      target = Object.create(Object.getPrototypeOf(event), descriptors);
-    }
-    if (needsContext) {
-      let memoizedContext: ReturnType<typeof getV1Context> | undefined;
-      const ctxGetter: V1CompatGetter<ReturnType<typeof getV1Context>> = () => {
-        if (!memoizedContext) {
-          memoizedContext = getV1Context(target);
-        }
-        return memoizedContext;
-      };
-      ctxGetter[V1_COMPAT_GETTER] = true;
-      Object.defineProperty(target, "context", {
-        get: ctxGetter,
-        configurable: true,
-      });
-    }
-    if (needsTestMatrix) {
-      let memoizedMatrix: V1TestMatrix | undefined;
-      const matrixGetter: V1CompatGetter<V1TestMatrix> = () => {
-        if (!memoizedMatrix) {
-          memoizedMatrix = toV1TestMatrix(target);
-        }
-        return memoizedMatrix;
-      };
-      matrixGetter[V1_COMPAT_GETTER] = true;
-      Object.defineProperty(target, "testMatrix", {
-        get: matrixGetter,
-        configurable: true,
-      });
-    }
-    return handler(target);
-  };
+  func.run = handler;
 
   const ep: ManifestEndpoint = {
     ...initV2Endpoint(getGlobalOptions(), optsOrHandler),
