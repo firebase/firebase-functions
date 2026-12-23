@@ -46,6 +46,8 @@ const dynamicImport = new Function("modulePath", "return import(modulePath)") as
 async function loadModule(functionsDir: string) {
   const absolutePath = path.resolve(functionsDir);
   try {
+    // Dynamic require() is intentionally used to load user CommonJS modules before falling back to ESM import().
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require(path.resolve(absolutePath));
   } catch (e) {
     if (e.code === "ERR_REQUIRE_ESM" || e.code === "ERR_REQUIRE_ASYNC_MODULE") {
