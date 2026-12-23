@@ -259,7 +259,7 @@ export class RefBuilder<Ref extends string> {
   private onOperation<T>(
     handler: (data: T, context: EventContext) => PromiseLike<any> | any,
     eventType: string,
-    dataConstructor: (raw: LegacyEvent | LegacyEvent) => any
+    dataConstructor: (raw: LegacyEvent) => any
   ): CloudFunction<T> {
     return makeCloudFunction({
       handler,
