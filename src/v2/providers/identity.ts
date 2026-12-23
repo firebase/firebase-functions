@@ -28,12 +28,12 @@ import { ResetValue, RESET_VALUE } from "../../common/options";
 import {
   AuthBlockingEvent,
   AuthBlockingEventType,
+  AuthEventContext,
   AuthUserRecord,
   BeforeCreateResponse,
   BeforeSignInResponse,
   BeforeEmailResponse,
   BeforeSmsResponse,
-  HandlerV2,
   HttpsError,
   wrapHandler,
   MaybeAsync,
@@ -51,7 +51,7 @@ import { UserRecord as AdminUserRecord } from "firebase-admin/auth";
 import { userRecordConstructor } from "../../common/providers/identity";
 
 export { HttpsError };
-export type { AuthUserRecord, AuthBlockingEvent };
+export type { AuthUserRecord, AuthBlockingEvent, AuthEventContext };
 
 /** @hidden Internally used when parsing the options. */
 interface InternalOptions {
@@ -171,11 +171,35 @@ export interface BlockingOptions {
 }
 
 /**
+ * Handles an event that is triggered before a user is created, supporting
+ * v1-style `{ user, context }` destructuring.
+ * @param handler - Event handler which is run every time before a user is created.
+ */
+export function beforeUserCreated(
+  handler: (
+    event: AuthBlockingEvent & { user: AuthUserRecord; context: AuthEventContext }
+  ) => MaybeAsync<BeforeCreateResponse | void>
+): BlockingFunction;
+
+/**
  * Handles an event that is triggered before a user is created.
  * @param handler - Event handler which is run every time before a user is created.
  */
 export function beforeUserCreated(
   handler: (event: AuthBlockingEvent) => MaybeAsync<BeforeCreateResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before a user is created, supporting
+ * v1-style `{ user, context }` destructuring.
+ * @param opts - Object containing function options.
+ * @param handler - Event handler which is run every time before a user is created.
+ */
+export function beforeUserCreated(
+  opts: BlockingOptions,
+  handler: (
+    event: AuthBlockingEvent & { user: AuthUserRecord; context: AuthEventContext }
+  ) => MaybeAsync<BeforeCreateResponse | void>
 ): BlockingFunction;
 
 /**
@@ -194,13 +218,22 @@ export function beforeUserCreated(
  * @param handler? - If defined, an event handler which is run every time before a user is created.
  */
 export function beforeUserCreated(
-  optsOrHandler:
-    | BlockingOptions
-    | ((event: AuthBlockingEvent) => MaybeAsync<BeforeCreateResponse | void>),
-  handler?: (event: AuthBlockingEvent) => MaybeAsync<BeforeCreateResponse | void>
+  optsOrHandler: BlockingOptions | ((event: any) => MaybeAsync<BeforeCreateResponse | void>),
+  handler?: (event: any) => MaybeAsync<BeforeCreateResponse | void>
 ): BlockingFunction {
   return beforeOperation("beforeCreate", optsOrHandler, handler);
 }
+
+/**
+ * Handles an event that is triggered before a user is signed in, supporting
+ * v1-style `{ user, context }` destructuring.
+ * @param handler - Event handler which is run every time before a user is signed in.
+ */
+export function beforeUserSignedIn(
+  handler: (
+    event: AuthBlockingEvent & { user: AuthUserRecord; context: AuthEventContext }
+  ) => MaybeAsync<BeforeSignInResponse | void>
+): BlockingFunction;
 
 /**
  * Handles an event that is triggered before a user is signed in.
@@ -208,6 +241,19 @@ export function beforeUserCreated(
  */
 export function beforeUserSignedIn(
   handler: (event: AuthBlockingEvent) => MaybeAsync<BeforeSignInResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before a user is signed in, supporting
+ * v1-style `{ user, context }` destructuring.
+ * @param opts - Object containing function options.
+ * @param handler - Event handler which is run every time before a user is signed in.
+ */
+export function beforeUserSignedIn(
+  opts: BlockingOptions,
+  handler: (
+    event: AuthBlockingEvent & { user: AuthUserRecord; context: AuthEventContext }
+  ) => MaybeAsync<BeforeSignInResponse | void>
 ): BlockingFunction;
 
 /**
@@ -226,13 +272,22 @@ export function beforeUserSignedIn(
  * @param handler - Event handler which is run every time before a user is signed in.
  */
 export function beforeUserSignedIn(
-  optsOrHandler:
-    | BlockingOptions
-    | ((event: AuthBlockingEvent) => MaybeAsync<BeforeSignInResponse | void>),
-  handler?: (event: AuthBlockingEvent) => MaybeAsync<BeforeSignInResponse | void>
+  optsOrHandler: BlockingOptions | ((event: any) => MaybeAsync<BeforeSignInResponse | void>),
+  handler?: (event: any) => MaybeAsync<BeforeSignInResponse | void>
 ): BlockingFunction {
   return beforeOperation("beforeSignIn", optsOrHandler, handler);
 }
+
+/**
+ * Handles an event that is triggered before an email is sent to a user, supporting
+ * v1-style `{ context }` destructuring.
+ * @param handler - Event handler that is run before an email is sent to a user.
+ */
+export function beforeEmailSent(
+  handler: (
+    event: AuthBlockingEvent & { context: AuthEventContext }
+  ) => MaybeAsync<BeforeEmailResponse | void>
+): BlockingFunction;
 
 /**
  * Handles an event that is triggered before an email is sent to a user.
@@ -240,6 +295,19 @@ export function beforeUserSignedIn(
  */
 export function beforeEmailSent(
   handler: (event: AuthBlockingEvent) => MaybeAsync<BeforeEmailResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before an email is sent to a user, supporting
+ * v1-style `{ context }` destructuring.
+ * @param opts - Object containing function options.
+ * @param handler - Event handler that is run before an email is sent to a user.
+ */
+export function beforeEmailSent(
+  opts: Omit<BlockingOptions, "idToken" | "accessToken" | "refreshToken">,
+  handler: (
+    event: AuthBlockingEvent & { context: AuthEventContext }
+  ) => MaybeAsync<BeforeEmailResponse | void>
 ): BlockingFunction;
 
 /**
@@ -260,17 +328,41 @@ export function beforeEmailSent(
 export function beforeEmailSent(
   optsOrHandler:
     | Omit<BlockingOptions, "idToken" | "accessToken" | "refreshToken">
-    | ((event: AuthBlockingEvent) => MaybeAsync<BeforeEmailResponse | void>),
-  handler?: (event: AuthBlockingEvent) => MaybeAsync<BeforeEmailResponse | void>
+    | ((event: any) => MaybeAsync<BeforeEmailResponse | void>),
+  handler?: (event: any) => MaybeAsync<BeforeEmailResponse | void>
 ): BlockingFunction {
   return beforeOperation("beforeSendEmail", optsOrHandler, handler);
 }
+/**
+ * Handles an event that is triggered before an SMS is sent to a user, supporting
+ * v1-style `{ context }` destructuring.
+ * @param handler - Event handler that is run before an SMS is sent to a user.
+ */
+export function beforeSmsSent(
+  handler: (
+    event: AuthBlockingEvent & { context: AuthEventContext }
+  ) => MaybeAsync<BeforeSmsResponse | void>
+): BlockingFunction;
+
 /**
  * Handles an event that is triggered before an SMS is sent to a user.
  * @param handler - Event handler that is run before an SMS is sent to a user.
  */
 export function beforeSmsSent(
   handler: (event: AuthBlockingEvent) => MaybeAsync<BeforeSmsResponse | void>
+): BlockingFunction;
+
+/**
+ * Handles an event that is triggered before an SMS is sent to a user, supporting
+ * v1-style `{ context }` destructuring.
+ * @param opts - Object containing function options.
+ * @param handler - Event handler that is run before an SMS is sent to a user.
+ */
+export function beforeSmsSent(
+  opts: Omit<BlockingOptions, "idToken" | "accessToken" | "refreshToken">,
+  handler: (
+    event: AuthBlockingEvent & { context: AuthEventContext }
+  ) => MaybeAsync<BeforeSmsResponse | void>
 ): BlockingFunction;
 
 /**
@@ -291,8 +383,8 @@ export function beforeSmsSent(
 export function beforeSmsSent(
   optsOrHandler:
     | Omit<BlockingOptions, "idToken" | "accessToken" | "refreshToken">
-    | ((event: AuthBlockingEvent) => MaybeAsync<BeforeSmsResponse | void>),
-  handler?: (event: AuthBlockingEvent) => MaybeAsync<BeforeSmsResponse | void>
+    | ((event: any) => MaybeAsync<BeforeSmsResponse | void>),
+  handler?: (event: any) => MaybeAsync<BeforeSmsResponse | void>
 ): BlockingFunction {
   return beforeOperation("beforeSendSms", optsOrHandler, handler);
 }
@@ -303,15 +395,19 @@ export function beforeOperation(
   optsOrHandler:
     | BlockingOptions
     | ((
-        event: AuthBlockingEvent
+        event: any
       ) => MaybeAsync<
         BeforeCreateResponse | BeforeSignInResponse | BeforeEmailResponse | BeforeSmsResponse | void
       >),
-  handler: HandlerV2
+  handler?: (
+    event: any
+  ) => MaybeAsync<
+    BeforeCreateResponse | BeforeSignInResponse | BeforeEmailResponse | BeforeSmsResponse | void
+  >
 ): BlockingFunction {
   if (!handler || typeof optsOrHandler === "function") {
     handler = optsOrHandler as (
-      event: AuthBlockingEvent
+      event: any
     ) => MaybeAsync<
       BeforeCreateResponse | BeforeSignInResponse | BeforeEmailResponse | BeforeSmsResponse | void
     >;
