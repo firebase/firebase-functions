@@ -22,12 +22,23 @@
 
 import { withInit } from "../../common/onInit";
 import { initV2Endpoint, ManifestEndpoint } from "../../runtime/manifest";
+import { TestMatrix as V1TestMatrix } from "../../v1/providers/testLab";
+import { V1Compat } from "../compat";
 import { CloudEvent, CloudFunction } from "../core";
 import { EventHandlerOptions, getGlobalOptions, optionsToEndpoint } from "../options";
 import { wrapTraceContext } from "../trace";
 
+export type { V1TestMatrix };
+
 /** @internal */
 export const eventType = "google.firebase.testlab.testMatrix.v1.completed";
+
+const TEST_LAB_V1_EVENT_TYPE = "google.testing.testMatrix.complete";
+const TEST_LAB_V1_SERVICE = "testing.googleapis.com";
+const PROJECT_ID_REGEX = /(?:^|\/)projects\/([^/]+)/;
+const SUBJECT_MATRIX_ID_REGEX = /^testMatrices\/(.+)$/;
+const TOOL_RESULTS_HISTORY_REGEX = /^projects\/[^/]+\/histories\/(.+)$/;
+const TOOL_RESULTS_EXECUTION_REGEX = /^projects\/[^/]+\/histories\/[^/]+\/executions\/(.+)$/;
 
 /** Possible test states for a test matrix. */
 export type TestState =
@@ -144,6 +155,153 @@ export interface TestMatrixCompletedData {
   testMatrixId: string;
 }
 
+function extractMatrixId(event: CloudEvent<TestMatrixCompletedData>): string | undefined {
+  const rawData = event.data;
+  const dataId =
+    rawData && typeof rawData === "object" && typeof rawData.testMatrixId === "string"
+      ? rawData.testMatrixId
+      : undefined;
+  if (dataId) {
+    return dataId;
+  }
+  const subject = event.subject;
+  const match = typeof subject === "string" ? subject.match(SUBJECT_MATRIX_ID_REGEX) : null;
+  return match ? match[1] : undefined;
+}
+
+function extractProjectId(source?: string): string | undefined {
+  const match = typeof source === "string" ? source.match(PROJECT_ID_REGEX) : null;
+  return match ? match[1] : process.env.GCLOUD_PROJECT;
+}
+
+function getV1Context(event: CloudEvent<TestMatrixCompletedData>) {
+  const matrixId = extractMatrixId(event);
+  const projectId = extractProjectId(event.source);
+  const resourceName =
+    projectId && matrixId
+      ? `projects/${projectId}/testMatrices/${matrixId}`
+      : typeof event.subject === "string"
+      ? event.subject
+      : "";
+
+  return {
+    eventId: event.id,
+    timestamp: event.time,
+    eventType: TEST_LAB_V1_EVENT_TYPE,
+    resource: {
+      service: TEST_LAB_V1_SERVICE,
+      name: resourceName,
+    },
+    params: matrixId ? { matrix: matrixId } : {},
+  };
+}
+
+function toV1TestMatrix(event: CloudEvent<TestMatrixCompletedData>): V1TestMatrix {
+  const rawData = event.data;
+  const data = (
+    rawData && typeof rawData === "object" ? rawData : {}
+  ) as Partial<TestMatrixCompletedData>;
+  const rawResultStorage = data.resultStorage;
+  const rs =
+    rawResultStorage && typeof rawResultStorage === "object" ? rawResultStorage : undefined;
+  const rawClientInfo = data.clientInfo;
+  const ci = rawClientInfo && typeof rawClientInfo === "object" ? rawClientInfo : undefined;
+  const rawDetails = ci?.details;
+
+  const rawHistory = rs?.toolResultsHistory;
+  const rawExecution = rs?.toolResultsExecution;
+  const historyMatch =
+    typeof rawHistory === "string" ? rawHistory.match(TOOL_RESULTS_HISTORY_REGEX) : null;
+  const executionMatch =
+    typeof rawExecution === "string" ? rawExecution.match(TOOL_RESULTS_EXECUTION_REGEX) : null;
+  const state = data.state;
+  const outcomeSummary = data.outcomeSummary;
+  const invalidMatrixDetails = data.invalidMatrixDetails;
+
+  return new V1TestMatrix({
+    testMatrixId: extractMatrixId(event),
+    timestamp: data.createTime,
+    state: state && state !== "TEST_STATE_UNSPECIFIED" ? state : undefined,
+    outcomeSummary:
+      outcomeSummary && outcomeSummary !== "OUTCOME_SUMMARY_UNSPECIFIED"
+        ? outcomeSummary
+        : undefined,
+    invalidMatrixDetails:
+      invalidMatrixDetails && invalidMatrixDetails !== "INVALID_MATRIX_DETAILS_UNSPECIFIED"
+        ? invalidMatrixDetails
+        : undefined,
+    resultStorage: rs
+      ? {
+          ...(rs.gcsPath ? { googleCloudStorage: { gcsPath: rs.gcsPath } } : {}),
+          ...(historyMatch ? { toolResultsHistory: { historyId: historyMatch[1] } } : {}),
+          ...(executionMatch ? { toolResultsExecution: { executionId: executionMatch[1] } } : {}),
+          ...(rs.resultsUri ? { resultsUrl: rs.resultsUri } : {}),
+        }
+      : undefined,
+    clientInfo: ci
+      ? {
+          name: ci.client,
+          clientInfoDetails:
+            rawDetails && typeof rawDetails === "object"
+              ? Object.entries(rawDetails).map(([key, value]) => ({ key, value }))
+              : undefined,
+        }
+      : undefined,
+  });
+}
+
+const V1_COMPAT_PATCHED = Symbol.for("firebase.functions.v2.compat");
+
+function attachV1Compat(event: CloudEvent<TestMatrixCompletedData>): void {
+  if ((event as unknown as Record<symbol, unknown>)[V1_COMPAT_PATCHED]) {
+    return;
+  }
+  Object.defineProperty(event, V1_COMPAT_PATCHED, {
+    value: true,
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  });
+
+  let memoizedContext: ReturnType<typeof getV1Context> | undefined;
+  Object.defineProperty(event, "context", {
+    get: () => {
+      if (!memoizedContext) {
+        memoizedContext = getV1Context(event);
+      }
+      return memoizedContext;
+    },
+    enumerable: false,
+    configurable: true,
+  });
+
+  let memoizedMatrix: V1TestMatrix | undefined;
+  Object.defineProperty(event, "testMatrix", {
+    get: () => {
+      if (!memoizedMatrix) {
+        memoizedMatrix = toV1TestMatrix(event);
+      }
+      return memoizedMatrix;
+    },
+    enumerable: false,
+    configurable: true,
+  });
+}
+
+/**
+ * Event handler which triggers when a Firebase test matrix completes, supporting
+ * v1-style `{ testMatrix, context }` destructuring.
+ *
+ * @param handler - Event handler which is run every time a Firebase test matrix completes.
+ * @returns A Cloud Function that you can export and deploy.
+ * @alpha
+ */
+export function onTestMatrixCompleted(
+  handler: (
+    event: CloudEvent<TestMatrixCompletedData> & V1Compat<"testMatrix", V1TestMatrix>
+  ) => any | Promise<any>
+): CloudFunction<CloudEvent<TestMatrixCompletedData>>;
+
 /**
  * Event handler which triggers when a Firebase test matrix completes.
  *
@@ -153,6 +311,22 @@ export interface TestMatrixCompletedData {
  */
 export function onTestMatrixCompleted(
   handler: (event: CloudEvent<TestMatrixCompletedData>) => any | Promise<any>
+): CloudFunction<CloudEvent<TestMatrixCompletedData>>;
+
+/**
+ * Event handler which triggers when a Firebase test matrix completes, supporting
+ * v1-style `{ testMatrix, context }` destructuring.
+ *
+ * @param opts - Options that can be set on an individual event-handling function.
+ * @param handler - Event handler which is run every time a Firebase test matrix completes.
+ * @returns A Cloud Function that you can export and deploy.
+ * @alpha
+ */
+export function onTestMatrixCompleted(
+  opts: EventHandlerOptions,
+  handler: (
+    event: CloudEvent<TestMatrixCompletedData> & V1Compat<"testMatrix", V1TestMatrix>
+  ) => any | Promise<any>
 ): CloudFunction<CloudEvent<TestMatrixCompletedData>>;
 
 /**
@@ -177,21 +351,29 @@ export function onTestMatrixCompleted(
  * @alpha
  */
 export function onTestMatrixCompleted(
-  optsOrHandler:
-    | EventHandlerOptions
-    | ((event: CloudEvent<TestMatrixCompletedData>) => any | Promise<any>),
-  handler?: (event: CloudEvent<TestMatrixCompletedData>) => any | Promise<any>
+  optsOrHandler: EventHandlerOptions | ((event: any) => any | Promise<any>),
+  handler?: (event: any) => any | Promise<any>
 ): CloudFunction<CloudEvent<TestMatrixCompletedData>> {
   if (typeof optsOrHandler === "function") {
-    handler = optsOrHandler as (event: CloudEvent<TestMatrixCompletedData>) => any | Promise<any>;
+    handler = optsOrHandler as (event: any) => any | Promise<any>;
     optsOrHandler = {};
   }
 
   const baseOpts = optionsToEndpoint(getGlobalOptions());
   const specificOpts = optionsToEndpoint(optsOrHandler, "event");
 
+  const wrappedHandler = wrapTraceContext(withInit(handler));
   const func: any = (raw: CloudEvent<unknown>) => {
-    return wrapTraceContext(withInit(handler))(raw as CloudEvent<TestMatrixCompletedData>);
+    if (!raw || typeof raw !== "object") {
+      return wrappedHandler(raw);
+    }
+    const event = (
+      Object.isExtensible(raw)
+        ? raw
+        : Object.create(Object.getPrototypeOf(raw), Object.getOwnPropertyDescriptors(raw))
+    ) as CloudEvent<TestMatrixCompletedData>;
+    attachV1Compat(event);
+    return wrappedHandler(event);
   };
   func.run = handler;
 

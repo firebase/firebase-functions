@@ -176,7 +176,7 @@ export class ResultStorage {
  * - `NO_SIGNATURE`: The input app apk does not have a signature.
  *
  * - `INSTRUMENTATION_ORCHESTRATOR_INCOMPATIBLE`: The test runner class specified by
- * user or in the test APK`s manifest file is not compatible with Android Test Orchestrator.
+ * user or in the test APK's manifest file is not compatible with Android Test Orchestrator.
  *
  * - `NO_TEST_RUNNER_CLASS`: The test APK does not contain the test runner class
  *   specified by user or in the manifest file.
