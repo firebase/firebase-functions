@@ -782,6 +782,106 @@ describe("onCall", () => {
       expect(accessDenied.status).to.equal(403);
     });
   });
+
+  describe("v1-compatible getters", () => {
+    beforeEach(() => {
+      sinon.stub(debug, "isDebugFeatureEnabled").withArgs("skipTokenVerification").returns(true);
+    });
+
+    afterEach(() => {
+      sinon.restore();
+    });
+
+    it("should provide a v1-compatible context getter on the request object", async () => {
+      let capturedRequest: any;
+      const func = https.onCall((req) => {
+        capturedRequest = req;
+        return { ok: true };
+      });
+
+      const appCheckPayload = Buffer.from(JSON.stringify({ sub: "app-id-123" }), "utf-8").toString(
+        "base64"
+      );
+      const mockReq = request({
+        data: { message: "hello-callable" },
+        auth: { sub: "user-uid-456", email: "user@example.com" },
+        headers: {
+          "content-type": "application/json",
+          "x-firebase-appcheck": `header.${appCheckPayload}.sig`,
+          "firebase-instance-id-token": "iid-token-789",
+        },
+      });
+
+      const resp = await runHandler(func, mockReq);
+      expect(resp.status).to.equal(200);
+      const descriptor = Object.getOwnPropertyDescriptor(capturedRequest, "context");
+      expect(descriptor?.enumerable).to.be.false;
+      expect(Object.keys(capturedRequest)).to.not.include("context");
+      expect({ ...capturedRequest }).to.not.have.property("context");
+      expect(capturedRequest.context).to.equal(capturedRequest.context);
+      expect(capturedRequest.context).to.deep.equal({
+        rawRequest: mockReq,
+        auth: capturedRequest.auth,
+        app: capturedRequest.app,
+        instanceIdToken: "iid-token-789",
+      });
+      expect(capturedRequest.context.auth.uid).to.equal("user-uid-456");
+      expect(capturedRequest.context.app.appId).to.equal("app-id-123");
+    });
+
+    it("should support v1 destructuring assignment ({ data, context }) with and without options", async () => {
+      const funcNoOpts = https.onCall<{ greeting: string }>(({ data, context }) => {
+        return {
+          greeting: data.greeting,
+          uid: context.auth?.uid,
+          iid: context.instanceIdToken,
+        };
+      });
+
+      const funcWithOpts = https.onCall<{ target: string }>({ cors: true }, ({ data, context }) => {
+        return {
+          target: data.target,
+          uid: context.auth?.uid,
+          hasRawRequest: Boolean(context.rawRequest),
+        };
+      });
+
+      const req1 = request({
+        data: { greeting: "hi-no-opts" },
+        auth: { sub: "uid-no-opts" },
+        headers: {
+          "content-type": "application/json",
+          "firebase-instance-id-token": "iid-no-opts",
+        },
+      });
+      const resp1 = await runHandler(funcNoOpts, req1);
+      expect(resp1.status).to.equal(200);
+      expect(JSON.parse(resp1.body)).to.deep.equal({
+        result: {
+          greeting: "hi-no-opts",
+          uid: "uid-no-opts",
+          iid: "iid-no-opts",
+        },
+      });
+
+      const req2 = request({
+        data: { target: "world-with-opts" },
+        auth: { sub: "uid-with-opts" },
+        headers: {
+          "content-type": "application/json",
+        },
+      });
+      const resp2 = await runHandler(funcWithOpts, req2);
+      expect(resp2.status).to.equal(200);
+      expect(JSON.parse(resp2.body)).to.deep.equal({
+        result: {
+          target: "world-with-opts",
+          uid: "uid-with-opts",
+          hasRawRequest: true,
+        },
+      });
+    });
+  });
 });
 
 describe("onCallGenkit", () => {

@@ -32,6 +32,7 @@ import { wrapTraceContext } from "../trace";
 import { isDebugFeatureEnabled } from "../../common/debug";
 import { ResetValue } from "../../common/options";
 import {
+  type CallableContext,
   type CallableRequest,
   type CallableResponse,
   type FunctionsErrorCode,
@@ -51,7 +52,7 @@ import * as options from "../options";
 import { withInit } from "../../common/onInit";
 import * as logger from "../../logger";
 
-export type { Request, CallableRequest, CallableResponse, FunctionsErrorCode };
+export type { Request, CallableRequest, CallableResponse, CallableContext, FunctionsErrorCode };
 export type { Response } from "express";
 export { HttpsError };
 
@@ -398,6 +399,21 @@ export function onRequest(
 }
 
 /**
+ * Declares a callable method for clients to call using a Firebase SDK, supporting
+ * v1-style `{ data, context }` destructuring.
+ * @param opts - Options to set on this function.
+ * @param handler - A function that takes a {@link https.CallableRequest} with a v1-compatible `context` property.
+ * @returns A function that you can export and deploy.
+ */
+export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
+  opts: CallableOptions<T>,
+  handler: (
+    request: CallableRequest<T> & { context: CallableContext },
+    response?: CallableResponse<Stream>
+  ) => Return
+): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>, Stream>;
+
+/**
  * Declares a callable method for clients to call using a Firebase SDK.
  * @param opts - Options to set on this function.
  * @param handler - A function that takes a {@link https.CallableRequest}.
@@ -409,21 +425,36 @@ export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
 ): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>, Stream>;
 
 /**
+ * Declares a callable method for clients to call using a Firebase SDK, supporting
+ * v1-style `{ data, context }` destructuring.
+ * @param handler - A function that takes a {@link https.CallableRequest} with a v1-compatible `context` property.
+ * @returns A function that you can export and deploy.
+ */
+export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
+  handler: (
+    request: CallableRequest<T> & { context: CallableContext },
+    response?: CallableResponse<Stream>
+  ) => Return
+): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>, Stream>;
+
+/**
  * Declares a callable method for clients to call using a Firebase SDK.
  * @param handler - A function that takes a {@link https.CallableRequest}.
  * @returns A function that you can export and deploy.
  */
 export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
   handler: (request: CallableRequest<T>, response?: CallableResponse<Stream>) => Return
-): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>>;
+): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>, Stream>;
 export function onCall<T = any, Return = any | Promise<any>, Stream = unknown>(
-  optsOrHandler: CallableOptions<T> | ((request: CallableRequest<T>) => Return),
-  handler?: (request: CallableRequest<T>, response?: CallableResponse<Stream>) => Return
-): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>> {
+  optsOrHandler:
+    | CallableOptions<T>
+    | ((request: any, response?: CallableResponse<Stream>) => Return),
+  handler?: (request: any, response?: CallableResponse<Stream>) => Return
+): CallableFunction<T, Return extends Promise<unknown> ? Return : Promise<Return>, Stream> {
   let opts: CallableOptions;
   if (arguments.length === 1) {
     opts = {};
-    handler = optsOrHandler as (request: CallableRequest<T>) => Return;
+    handler = optsOrHandler as (request: any, response?: CallableResponse<Stream>) => Return;
   } else {
     opts = optsOrHandler as CallableOptions;
   }
