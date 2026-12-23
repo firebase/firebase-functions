@@ -1,6 +1,5 @@
 import * as subprocess from "child_process";
 import * as path from "path";
-import { promisify } from "util";
 import fs from "fs/promises";
 import * as os from "os";
 
@@ -143,8 +142,7 @@ async function retryUntil(
 }
 
 async function runHttpDiscovery(modulePath: string): Promise<DiscoveryResult> {
-  const getPort = promisify(portfinder.getPort);
-  const port = await getPort();
+  const port = await portfinder.getPortPromise();
 
   const proc = subprocess.spawn("npx", ["firebase-functions"], {
     cwd: path.resolve(modulePath),
@@ -228,28 +226,32 @@ async function runFileDiscovery(modulePath: string): Promise<DiscoveryResult> {
       process.stdout.write(chunk);
     });
 
-    const timeoutId = setTimeout(async () => {
-      if (proc.pid) {
-        proc.kill(9);
-        await new Promise<void>((resolve) => proc.on("exit", resolve));
-      }
-      resolve({ success: false, error: `File discovery timed out after ${TIMEOUT_XL}ms` });
+    const timeoutId = setTimeout(() => {
+      void (async () => {
+        if (proc.pid) {
+          proc.kill(9);
+          await new Promise<void>((resolveExit) => proc.on("exit", resolveExit));
+        }
+        resolve({ success: false, error: `File discovery timed out after ${TIMEOUT_XL}ms` });
+      })();
     }, TIMEOUT_XL);
 
-    proc.on("close", async (code) => {
+    proc.on("close", (code) => {
       clearTimeout(timeoutId);
 
       if (code === 0) {
-        try {
-          const manifestJson = await fs.readFile(outputPath, "utf8");
-          const manifest = JSON.parse(manifestJson) as Record<string, unknown>;
-          await fs.rm(tempDir, { recursive: true }).catch(() => {
-            // Ignore errors
-          });
-          resolve({ success: true, manifest });
-        } catch (e) {
-          resolve({ success: false, error: `Failed to read manifest file: ${e}` });
-        }
+        void (async () => {
+          try {
+            const manifestJson = await fs.readFile(outputPath, "utf8");
+            const manifest = JSON.parse(manifestJson) as Record<string, unknown>;
+            await fs.rm(tempDir, { recursive: true }).catch(() => {
+              // Ignore errors
+            });
+            resolve({ success: true, manifest });
+          } catch (e) {
+            resolve({ success: false, error: `Failed to read manifest file: ${e}` });
+          }
+        })();
       } else {
         const errorLines = stderr.split("\n").filter((line) => line.trim());
         const errorMessage = errorLines.join(" ") || "No error message found";

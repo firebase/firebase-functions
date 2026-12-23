@@ -77,7 +77,6 @@ module.exports = [
 
             "@typescript-eslint/no-invalid-this": "error",
             "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" }], // Unused vars should not exist.
-            "@typescript-eslint/no-misused-promises": "warn", // rule does not work with async handlers for express.
             "no-invalid-this": "off", // Turned off in favor of @typescript-eslint/no-invalid-this.
             "no-unused-vars": "off", // Off in favor of @typescript-eslint/no-unused-vars.
             eqeqeq: ["error", "always", { null: "ignore" }],
