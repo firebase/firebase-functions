@@ -293,7 +293,7 @@ export function onNewFatalIssuePublished(
  * @returns A function that you can export and deploy.
  */
 export function onNewFatalIssuePublished(
-  appId: string,
+  appId: string | Expression<string>,
   handler: (event: CrashlyticsEvent<NewFatalIssuePayload>) => any | Promise<any>
 ): CloudFunction<CrashlyticsEvent<NewFatalIssuePayload>>;
 
@@ -317,6 +317,7 @@ export function onNewFatalIssuePublished(
 export function onNewFatalIssuePublished(
   appIdOrOptsOrHandler:
     | string
+    | Expression<string>
     | CrashlyticsOptions
     | ((event: CrashlyticsEvent<NewFatalIssuePayload>) => any | Promise<any>),
   handler?: (event: CrashlyticsEvent<NewFatalIssuePayload>) => any | Promise<any>
@@ -340,7 +341,7 @@ export function onNewNonfatalIssuePublished(
  * @returns A function that you can export and deploy.
  */
 export function onNewNonfatalIssuePublished(
-  appId: string,
+  appId: string | Expression<string>,
   handler: (event: CrashlyticsEvent<NewNonfatalIssuePayload>) => any | Promise<any>
 ): CloudFunction<CrashlyticsEvent<NewNonfatalIssuePayload>>;
 
@@ -364,6 +365,7 @@ export function onNewNonfatalIssuePublished(
 export function onNewNonfatalIssuePublished(
   appIdOrOptsOrHandler:
     | string
+    | Expression<string>
     | CrashlyticsOptions
     | ((event: CrashlyticsEvent<NewNonfatalIssuePayload>) => any | Promise<any>),
   handler?: (event: CrashlyticsEvent<NewNonfatalIssuePayload>) => any | Promise<any>
@@ -388,7 +390,7 @@ export function onRegressionAlertPublished(
 
  */
 export function onRegressionAlertPublished(
-  appId: string,
+  appId: string | Expression<string>,
   handler: (event: CrashlyticsEvent<RegressionAlertPayload>) => any | Promise<any>
 ): CloudFunction<CrashlyticsEvent<RegressionAlertPayload>>;
 
@@ -413,6 +415,7 @@ export function onRegressionAlertPublished(
 export function onRegressionAlertPublished(
   appIdOrOptsOrHandler:
     | string
+    | Expression<string>
     | CrashlyticsOptions
     | ((event: CrashlyticsEvent<RegressionAlertPayload>) => any | Promise<any>),
   handler?: (event: CrashlyticsEvent<RegressionAlertPayload>) => any | Promise<any>
@@ -437,7 +440,7 @@ export function onStabilityDigestPublished(
 
  */
 export function onStabilityDigestPublished(
-  appId: string,
+  appId: string | Expression<string>,
   handler: (event: CrashlyticsEvent<StabilityDigestPayload>) => any | Promise<any>
 ): CloudFunction<CrashlyticsEvent<StabilityDigestPayload>>;
 
@@ -462,6 +465,7 @@ export function onStabilityDigestPublished(
 export function onStabilityDigestPublished(
   appIdOrOptsOrHandler:
     | string
+    | Expression<string>
     | CrashlyticsOptions
     | ((event: CrashlyticsEvent<StabilityDigestPayload>) => any | Promise<any>),
   handler?: (event: CrashlyticsEvent<StabilityDigestPayload>) => any | Promise<any>
@@ -485,7 +489,7 @@ export function onVelocityAlertPublished(
  * @returns A function that you can export and deploy.
  */
 export function onVelocityAlertPublished(
-  appId: string,
+  appId: string | Expression<string>,
   handler: (event: CrashlyticsEvent<VelocityAlertPayload>) => any | Promise<any>
 ): CloudFunction<CrashlyticsEvent<VelocityAlertPayload>>;
 
@@ -509,6 +513,7 @@ export function onVelocityAlertPublished(
 export function onVelocityAlertPublished(
   appIdOrOptsOrHandler:
     | string
+    | Expression<string>
     | CrashlyticsOptions
     | ((event: CrashlyticsEvent<VelocityAlertPayload>) => any | Promise<any>),
   handler?: (event: CrashlyticsEvent<VelocityAlertPayload>) => any | Promise<any>
@@ -533,7 +538,7 @@ export function onNewAnrIssuePublished(
 
  */
 export function onNewAnrIssuePublished(
-  appId: string,
+  appId: string | Expression<string>,
   handler: (event: CrashlyticsEvent<NewAnrIssuePayload>) => any | Promise<any>
 ): CloudFunction<CrashlyticsEvent<NewAnrIssuePayload>>;
 
@@ -558,6 +563,7 @@ export function onNewAnrIssuePublished(
 export function onNewAnrIssuePublished(
   appIdOrOptsOrHandler:
     | string
+    | Expression<string>
     | CrashlyticsOptions
     | ((event: CrashlyticsEvent<NewAnrIssuePayload>) => any | Promise<any>),
   handler?: (event: CrashlyticsEvent<NewAnrIssuePayload>) => any | Promise<any>
@@ -570,6 +576,7 @@ export function onOperation<T>(
   alertType: string,
   appIdOrOptsOrHandler:
     | string
+    | Expression<string>
     | CrashlyticsOptions
     | ((event: CrashlyticsEvent<T>) => any | Promise<any>),
   handler: (event: CrashlyticsEvent<T>) => any | Promise<any>
@@ -596,11 +603,11 @@ export function onOperation<T>(
  * @internal
  */
 export function getOptsAndApp(
-  appIdOrOpts: string | CrashlyticsOptions
+  appIdOrOpts: string | Expression<string> | CrashlyticsOptions
 ): [options.EventHandlerOptions, CrashlyticsOptions["appId"]] {
   let opts: options.EventHandlerOptions;
   let appId: CrashlyticsOptions["appId"];
-  if (typeof appIdOrOpts === "string") {
+  if (typeof appIdOrOpts === "string" || appIdOrOpts instanceof Expression) {
     opts = {};
     appId = appIdOrOpts;
   } else {

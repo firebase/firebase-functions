@@ -89,6 +89,16 @@ describe("crashlytics", () => {
         });
       });
 
+      it("preserves a parameterized app ID passed as a positional argument", () => {
+        const appId = defineString("APP_ID");
+        const func = crashlytics[method](appId, myHandler);
+
+        expect(func.__endpoint.eventTrigger.eventFilters).to.deep.equal({
+          ...ALERT_EVENT_FILTER,
+          appid: appId,
+        });
+      });
+
       it("should create a function with base opts", () => {
         const func = crashlytics[method]({ ...FULL_OPTIONS }, myHandler);
 
