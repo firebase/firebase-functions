@@ -232,7 +232,7 @@ export function onAlertPublished<T extends { ["@type"]: string } = any>(
 export function getEndpointAnnotation(
   opts: options.EventHandlerOptions,
   alertType: string,
-  appId?: string
+  appId?: string | Expression<string>
 ): ManifestEndpoint {
   const baseOpts = options.optionsToEndpoint(options.getGlobalOptions());
   const specificOpts = options.optionsToEndpoint(opts, "event");
