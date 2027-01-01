@@ -1,4 +1,5 @@
 import { expect } from "chai";
+import { defineString } from "../../../../src/params";
 import * as alerts from "../../../../src/v2/providers/alerts";
 import * as crashlytics from "../../../../src/v2/providers/alerts/crashlytics";
 import { FULL_OPTIONS } from "../fixtures";
@@ -10,6 +11,16 @@ const APPID = "123456789";
 const myHandler = () => 42;
 
 describe("crashlytics", () => {
+  it("preserves a parameterized app ID in the velocity alert filter", () => {
+    const appId = defineString("APP_ID");
+    const func = crashlytics.onVelocityAlertPublished({ appId }, myHandler);
+
+    expect(func.__endpoint.eventTrigger.eventFilters).to.deep.equal({
+      alerttype: crashlytics.velocityAlert,
+      appid: appId,
+    });
+  });
+
   const testcases = [
     {
       method: "onNewFatalIssuePublished",

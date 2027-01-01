@@ -176,7 +176,7 @@ export const newAnrIssueAlert = "crashlytics.newAnrIssue";
  */
 export interface CrashlyticsOptions extends options.EventHandlerOptions {
   /** Scope the function to trigger on a specific application. */
-  appId?: string;
+  appId?: string | Expression<string>;
 
   /**
    * If true, do not deploy or emulate this function.
@@ -597,9 +597,9 @@ export function onOperation<T>(
  */
 export function getOptsAndApp(
   appIdOrOpts: string | CrashlyticsOptions
-): [options.EventHandlerOptions, string | undefined] {
+): [options.EventHandlerOptions, CrashlyticsOptions["appId"]] {
   let opts: options.EventHandlerOptions;
-  let appId: string | undefined;
+  let appId: CrashlyticsOptions["appId"];
   if (typeof appIdOrOpts === "string") {
     opts = {};
     appId = appIdOrOpts;
